@@ -1,0 +1,53 @@
+# Akwaba Quiz
+
+Le quiz 100 % culture ivoirienne. Petite PWA en HTML, CSS et JavaScript, sans framework ni étape de build, qui fonctionne hors ligne une fois chargée.
+
+## Lancer
+
+Il suffit de servir le dossier avec n'importe quel serveur statique, par exemple :
+
+```
+npx serve .
+```
+
+Ouvrir ensuite l'adresse affichée. Le service worker ne marche pas en `file://` : il faut un serveur (ou HTTPS en ligne).
+
+Après chaque modification d'un fichier, régénérer la liste du cache hors ligne :
+
+```
+node tools/build-sw.mjs
+```
+
+## Contenu
+
+- 60 questions sur la Côte d'Ivoire, en 6 thèmes de 10 : histoire, géographie, musique, cuisine, sport, traditions. Le mode « Tout mélanger » en tire 10 au hasard.
+- 3 vies, XP, série, niveaux, record local, étoiles par thème (1 à 3 selon le score).
+- Thème clair ou sombre : suit le système par défaut, bouton soleil/lune sur l'accueil.
+- Combos : ×3 Super Combo, ×5 Power Mode (éclair, flash, XP doublé), ×10 Perfect Run.
+- Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner (14 badges).
+- Labo secret : taper 5 fois sur le logo de l'accueil. On peut y changer l'XP et les vies, tester les cœurs, les combos, les effets et les coffres, ou tout effacer.
+- Clavier : 1 à 4 ou A à D pour répondre, Entrée pour continuer, Échap pour fermer une fenêtre.
+
+Les questions sont dans `js/data.js`. Dans chaque question, `correct` est l'index de la bonne réponse : les réponses sont mélangées à chaque partie.
+
+## Fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `index.html`, `manifest.webmanifest`, `sw.js` | Page, manifeste PWA, cache hors ligne (généré) |
+| `css/style.css` | Thèmes clair et sombre, boutons en relief, animations |
+| `js/data.js` | Questions, thèmes, badges, combos |
+| `js/art.js` | Drapeau animé, dessins SVG, icônes, émojis animés |
+| `js/flame.js` | Flamme de série animée (se rallume, grandit, s'éteint) |
+| `js/feedback.js` | Panneau Correct / Raté et annonces (combo, Power mode, niveau) |
+| `js/audio.js` | Sons (Web Audio) |
+| `js/fx.js` | Confettis, éclair, flash, XP volant, bandeaux, compteurs |
+| `js/app.js` | Écrans, règles du jeu, sauvegarde, labo |
+
+## Crédits
+
+- Émojis animés : [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation/) de Google, licence CC BY 4.0.
+- Lecteur d'animations : [lottie-web](https://github.com/airbnb/lottie-web), licence MIT (`js/vendor/LICENSE-lottie-web.md`).
+- Sons : [Kenney](https://kenney.nl), licence CC0.
+- Polices : Nunito et Lilita One, licence SIL Open Font License (`fonts/OFL.txt`).
+- Moteur sonore adapté du projet HOMIES ; thème sombre et effets repris du kit d'interface.

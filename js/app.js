@@ -1,0 +1,1050 @@
+/* AKWABA QUIZ : écrans, règles du jeu, sauvegarde locale, thème clair et sombre, labo secret. */
+(() => {
+  'use strict';
+
+  // ---------- sauvegarde ----------
+  const KEY = 'akwaba-quiz/v1';
+  const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null };
+  let store = load();
+  function load() {
+    try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { ...DEFAULT }; }
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* stockage indisponible */ } }
+  Sfx.enabled = store.sound;
+
+  // ---------- thème ----------
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  const currentTheme = () => store.theme || (darkQuery.matches ? 'dark' : 'light');
+  function applyTheme() {
+    const t = currentTheme();
+    document.documentElement.dataset.theme = t;
+    const m = document.querySelector('meta[name=theme-color]');
+    if (m) m.content = t === 'dark' ? '#000000' : '#FFFFFF';
+  }
+  applyTheme();
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', () => { if (!store.theme) applyTheme(); });
+
+  // ---------- règles ----------
+  const xpForLevel = (n) => 60 + 30 * (n - 1);
+  function levelInfo(xp) {
+    let level = 1, into = xp;
+    while (into >= xpForLevel(level)) { into -= xpForLevel(level); level++; }
+    return { level, into, need: xpForLevel(level) };
+  }
+  const multFor = (streak) => Math.min(5, Math.max(1, streak));
+  const gainFor = (streak) => 10 * multFor(streak);
+  const MULT_COLORS = ['#58CC02', '#A5D900', '#FFC800', '#FF9600', '#FF4B4B'];
+  const QUESTION_TIME = 15;
+  const starsFor = (correct) => (correct >= 10 ? 3 : correct >= 8 ? 2 : correct >= 5 ? 1 : 0);
+  function rollRarity(ratio, perfect) {
+    const r = Math.random();
+    if (perfect) return r < 0.55 ? 'legendary' : 'epic';
+    if (ratio >= 0.8) return r < 0.15 ? 'legendary' : r < 0.6 ? 'epic' : 'rare';
+    if (ratio >= 0.5) return r < 0.05 ? 'legendary' : r < 0.25 ? 'epic' : r < 0.75 ? 'rare' : 'common';
+    return r < 0.08 ? 'epic' : r < 0.35 ? 'rare' : 'common';
+  }
+  function pickBadge(rarity) {
+    const pool = BADGES.filter((b) => b.rarity === rarity);
+    const fresh = pool.filter((b) => !store.badges[b.id]);
+    const from = fresh.length ? fresh : pool;
+    return from[Math.floor(Math.random() * from.length)];
+  }
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+    .replace(/ ([?!:;»%])/g, '\u00A0$1').replace(/« /g, '«\u00A0');
+  const catById = (id) => CATEGORIES.find((c) => c.id === id);
+  const $ = (id) => document.getElementById(id);
+  const RAR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#A560F0', legendary: '#FFC800' };
+  const totalStars = () => CATEGORIES.reduce((s, c) => s + (store.catStars[c.id] || 0), 0);
+
+  // ---------- navigation ----------
+  const app = $('app');
+  let screen = '', game = null, flame = null, chestState = null, timers = [];
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+  function scan(root) { Emoji.scan(root); Flags.scan(root); }
+  function teardown() {
+    timers.forEach(clearTimeout); timers = [];
+    cancelAnimationFrame(clockRaf); stopTimer();
+    document.querySelectorAll('.go-count,.stamp-up').forEach((n) => n.remove());
+    Emoji.cleanup(app);
+    Feedback.hide(true);
+    document.querySelectorAll('.modal,.banner,.kflash,.kpop,.kcombo').forEach((n) => { Emoji.cleanup(n); n.remove(); });
+    document.body.classList.remove('power-mode');
+  }
+  function mount(html, name) {
+    teardown(); screen = name; app.innerHTML = html; scan(app); window.scrollTo(0, 0);
+    syncNav();
+  }
+
+  // ---------- barre de navigation flottante ----------
+  const TABS = [['home', 'Accueil', 'tHome', 'home'], ['cats', 'Thèmes', 'tGrid', 'play'], ['collection', 'Collection', 'tMedal', 'collection'], ['profile', 'Profil', 'tUser', 'profile']];
+  const navEl = document.createElement('nav');
+  navEl.className = 'tabbar'; navEl.setAttribute('aria-label', 'Navigation');
+  navEl.innerHTML = '<i class="tab-pill"></i>' + TABS.map(([id, label, ic, act]) => `<button class="tab" data-tab="${id}" data-act="${act}" aria-label="${label}"><span class="ti">${Art.icons[ic]}</span><span class="tl">${label}</span></button>`).join('');
+  document.body.appendChild(navEl);
+  const pill = navEl.querySelector('.tab-pill');
+  let pillAt = null;
+  function movePill(animate) {
+    const t = navEl.querySelector('.tab.active');
+    if (!t) return;
+    const to = { l: t.offsetLeft, w: t.offsetWidth };
+    const from = pillAt;
+    pillAt = to;
+    pill.style.left = to.l + 'px'; pill.style.width = to.w + 'px';
+    if (!animate || !from || from.l === to.l || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const l = Math.min(from.l, to.l), r = Math.max(from.l + from.w, to.l + to.w);
+    pill.animate([
+      { left: from.l + 'px', width: from.w + 'px' },
+      { left: l + 'px', width: (r - l) + 'px', offset: 0.42, easing: 'cubic-bezier(.3,1.5,.5,1)' },
+      { left: to.l + 'px', width: to.w + 'px' },
+    ], { duration: 480, easing: 'cubic-bezier(.5,0,.3,1)' });
+  }
+  function syncNav() {
+    const on = TABS.some((t) => t[0] === screen);
+    const wasOn = navEl.classList.contains('on');
+    navEl.classList.toggle('on', on);
+    navEl.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === screen));
+    if (on) movePill(wasOn);
+  }
+  addEventListener('resize', () => { pillAt = null; movePill(false); });
+  const isTab = () => TABS.some((t) => t[0] === screen);
+  function tab(fn, name) {
+    if (screen === name) return;
+    if (isTab() && !busy) fn(); else go(fn);
+  }
+  let busy = false;
+  function go(fn, ...args) {
+    if (busy) return;
+    busy = true;
+    const c = document.createElement('div');
+    c.className = 'curtain in'; c.innerHTML = '<i></i><i></i><i></i>';
+    document.body.appendChild(c);
+    Sfx.whoosh();
+    setTimeout(() => {
+      fn(...args);
+      c.className = 'curtain out';
+      setTimeout(() => { c.remove(); busy = false; }, 440);
+    }, 380);
+  }
+
+  // ---------- fenêtre de dialogue ----------
+  function dialog({ emoji, title, text, ok, cancel, center = false, body = '', row = false }) {
+    return new Promise((resolve) => {
+      const m = document.createElement('div');
+      m.className = 'modal' + (center ? ' center' : '');
+      m.innerHTML = `<div class="dialog" role="dialog" aria-modal="true">
+        ${center ? '' : '<span class="grab"></span>'}
+        ${emoji ? Emoji.html(emoji) : ''}${body}
+        ${title ? `<h3>${title}</h3>` : ''}${text ? `<p>${text}</p>` : ''}
+        <div class="btns${row ? ' row' : ''}">
+          ${cancel && cancel.btn ? `<button class="btn ${cancel.cls || ''}" data-r="cancel">${cancel.label}</button>` : ''}
+          ${ok ? `<button class="btn ${ok.cls || ''}" data-r="ok">${ok.label}</button>` : ''}
+          ${cancel && !cancel.btn ? `<button class="text-btn ${cancel.cls || ''}" data-r="cancel">${cancel.label}</button>` : ''}
+        </div></div>`;
+      document.body.appendChild(m); scan(m);
+      const close = (r) => {
+        m.classList.add('out'); Sfx.soft();
+        setTimeout(() => { Emoji.cleanup(m); m.remove(); }, 200);
+        resolve(r);
+      };
+      m.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-r]');
+        if (b) close(b.dataset.r === 'ok');
+        else if (e.target === m) close(null);
+      });
+      m._close = () => close(null);
+      Sfx.pop();
+    });
+  }
+
+  // ---------- barre de niveau ----------
+  function levelBar(xp, id) {
+    const lv = levelInfo(xp), pct = (lv.into / lv.need) * 100;
+    return `<div class="lvl-card card" id="${id}" style="--i:2">
+      <div class="lvl-badge" data-b><small>NIV.</small><b data-bl>${lv.level}</b></div>
+      <div class="lvl-main">
+        <div class="lvl-head"><span class="t">Niveau <span data-l>${lv.level}</span></span><span class="xp">encore <b data-left>${lv.need - lv.into}</b> XP</span></div>
+        <div class="lvl-track"><div class="lvl-fill" style="width:${pct}%"></div></div>
+      </div></div>`;
+  }
+  function setLevelBar(root, xp) {
+    const lv = levelInfo(xp), pct = (lv.into / lv.need) * 100;
+    const fill = root.querySelector('.lvl-fill');
+    fill.classList.remove('anim'); fill.style.width = pct + '%';
+    root.querySelector('[data-l]').textContent = lv.level; root.querySelector('[data-bl]').textContent = lv.level;
+    root.querySelector('[data-left]').textContent = lv.need - lv.into;
+  }
+  // remplit la barre de fromXp à toXp, niveau par niveau
+  function animateLevel(root, fromXp, toXp) {
+    let cur = fromXp;
+    const stepTo = () => {
+      if (!root.isConnected) return;
+      const lv = levelInfo(cur), base = cur - lv.into, end = base + lv.need;
+      const f = root.querySelector('.lvl-fill');
+      void f.offsetWidth; f.classList.add('anim');
+      if (toXp < end) {
+        const pct = ((toXp - base) / lv.need) * 100;
+        Fx.countUp(root.querySelector('[data-left]'), lv.need - (toXp - base), { from: lv.need - lv.into, dur: 900 });
+        f.style.width = pct + '%';
+        return;
+      }
+      f.style.width = '100%';
+      Fx.countUp(root.querySelector('[data-left]'), 0, { from: lv.need - lv.into, dur: 900 });
+      later(() => {
+        cur = end;
+        const track = root.querySelector('.lvl-track');
+        track.classList.remove('zing'); void track.offsetWidth; track.classList.add('zing');
+        setLevelBar(root, cur);
+        const fl = root.querySelector('.lvl-fill'); fl.style.width = '0%';
+        const b = root.querySelector('[data-b]'); b.classList.remove('bump', 'jump'); void b.offsetWidth; b.classList.add('jump');
+        const bc = Fx.center(b);
+        Fx.burst(bc.x, bc.y, { n: 30, colors: ['#F77F00', '#FFC800', '#FFFFFF'], speed: 420, spread: Math.PI * 2, kind: 'star', size: 8, grav: 350 });
+        Sfx.levelUp(); Fx.buzz([20, 30, 40]);
+        Feedback.announce({ title: 'Niveau ' + levelInfo(cur).level + ' !', sub: 'Tu montes en grade', color: '#00A86B', emoji: '2b50', rays: true });
+        later(stepTo, 700);
+      }, 950);
+    };
+    stepTo();
+  }
+
+  Emoji.preload(['1f44b', '1f3c6', '26a1', '1f973', '1f62c', '1f60e', '1f389', '2b50', '1f451', '1f941', '26bd', '1f3ad', '1f3b6']);
+
+  // ---------- accueil ----------
+  const logoHtml = (cls = '') => {
+    const letters = (w) => [...w].map((c, k) => `<span class="ch" style="--k:${k}">${c}</span>`).join('');
+    return `<h1 class="logo ${cls}" data-act="logo"><span class="w1">${letters('AKWABA')}</span><span class="w2">${letters('QUIZ')}</span></h1>`;
+  };
+
+  const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  const dailyCat = () => { const d = new Date(), day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); return CATEGORIES[day % CATEGORIES.length]; };
+  const MODES = {
+    classic: { name: 'Classique' },
+    defi: { name: 'Défi du jour' },
+    chrono: { name: 'Chrono', total: 60 },
+    survie: { name: 'Survie' },
+  };
+  let lastTap = null;
+  addEventListener('pointerdown', (e) => { lastTap = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+
+  // carte de mode, d'après la maquette : couleur pleine (vedette) ou neutre avec icône colorée
+  const modeCard = (id, emoji, color, title, sub, tag, solid) => `<button class="mode ${solid ? 'solid' : 'plain'}" data-act="mode" data-mode="${id}" style="--mc:${color}">
+      <span class="m-top"><span class="m-ic">${Emoji.html(emoji)}</span><span class="m-tag">${tag}</span></span>
+      <span class="m-txt"><b>${title}</b><span>${esc(sub)}</span></span></button>`;
+
+  function home() {
+    const lv = levelInfo(store.totalXp);
+    const daily = dailyCat();
+    mount(`
+      <section class="screen screen-home has-nav">
+        <header class="hud-top" style="--i:0">
+          <button class="hchip fire ${store.bestStreak ? 'lit' : ''}" data-act="profile" aria-label="Ta meilleure série"><span class="fslot"></span><b>${store.bestStreak}</b></button>
+          <button class="hchip gem" data-act="profile" aria-label="Ton XP">${Emoji.html('1f48e')}<b>${store.totalXp}</b></button>
+          <span class="grow"></span>
+          <button class="hchip lvl" data-act="profile" aria-label="Ton niveau"><b>Niv. ${lv.level}</b></button>
+        </header>
+        <article class="hcard card" style="--i:1">
+          <div class="hc-row">
+            <div class="hc-txt">
+              <span class="hc-kick">${Art.icons.medal || ''}Niveau ${lv.level} · encore ${lv.need - lv.into} XP</span>
+              <h1 class="hc-title" data-act="logo">AKWABA <span>QUIZ</span></h1>
+              <span class="hc-sub">${QUESTIONS.length} questions · ${CATEGORIES.length} thèmes</span>
+            </div>
+            <span class="hc-art">${Emoji.html('1f3c6')}</span>
+          </div>
+          <button class="btn big ok hc-play" data-act="play"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Jouer !</button>
+        </article>
+        <h2 class="sec-t" style="--i:2">Modes de jeu</h2>
+        <div class="modes" style="--i:3">
+          ${modeCard('defi', '1f381', '#F77F00', 'Défi du jour', daily.name, store.daily === dayKey() ? 'Relevé' : 'XP x2', true)}
+          ${modeCard('chrono', '26a1', '#1CB0F6', 'Chrono', '60 secondes', store.bestChrono ? 'Record ' + store.bestChrono : '60 s', true)}
+          ${modeCard('survie', '2764', '#FF4B4B', 'Survie', '1 seule vie', store.bestSurvie ? 'Max ' + store.bestSurvie : '1 vie')}
+          ${modeCard('mix', '1f3b2', '#58CC02', 'Mélange', 'Tous les thèmes', '10 Q')}
+        </div>
+      </section>`, 'home');
+    const hf = Flame.create(document.querySelector('.hchip.fire .fslot'), { h: 22 });
+    if (store.bestStreak > 0) later(() => { hf.kindle(); hf.level(Math.min(store.bestStreak, 6)); }, 550);
+  }
+
+  // ---------- profil ----------
+  function profile() {
+    const owned = BADGES.filter((b) => store.badges[b.id]).length;
+    const tile = (act, emoji, n, label, i, c) => `<button class="pstat" data-act="${act}" style="--i:${i};--pc:${c}"><span class="ic">${Emoji.html(emoji)}</span><b>${n}</b><span class="lb">${label}</span></button>`;
+    const dark = currentTheme() === 'dark';
+    mount(`
+      <section class="screen screen-profile has-nav">
+        <div class="head" style="--i:0"><h2 class="h2">Mon profil</h2></div>
+        ${levelBar(store.totalXp, 'profLvl')}
+        <div class="pgrid">
+          ${tile('stat" data-k="streak', '1f525', store.bestStreak, 'Meilleure série', 2, '#FF7A1A')}
+          ${tile('stat" data-k="record', '1f3c6', store.bestScore, 'Record', 3, '#FFB800')}
+          ${tile('stat" data-k="stars', '2b50', totalStars(), totalStars() > 1 ? 'Étoiles' : 'Étoile', 4, '#FFD60A')}
+          ${tile('collection', '1f947', owned, owned > 1 ? 'Badges' : 'Badge', 5, '#1CB0F6')}
+        </div>
+        <div class="settings card" style="--i:6">
+          <button class="srow" data-act="theme"><span class="si">${Art.icons.moon}</span><span class="grow">Mode sombre</span><span class="tog ${dark ? 'on' : ''}"><i></i></span></button>
+          <button class="srow" data-act="sound"><span class="si">${Art.icons.soundOn}</span><span class="grow">Effets sonores</span><span class="tog ${store.sound ? 'on' : ''}"><i></i></span></button>
+        </div>
+        <p class="mut pfoot" style="--i:7">${store.gamesPlayed} ${store.gamesPlayed > 1 ? 'parties jouées' : 'partie jouée'}</p>
+      </section>`, 'profile');
+  }
+
+  // ---------- thèmes ----------
+  function categories() {
+    const daily = dailyCat();
+    const hex = daily.color.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255);
+    const pale = 0.2126 * hex[0] + 0.7152 * hex[1] + 0.0722 * hex[2] > 0.55;
+    const cards = CATEGORIES.map((c, i) => `
+      <button class="cat" data-act="start" data-cat="${c.id}" style="--cc:${c.color};--i:${i + 1}">
+        <span class="art">${Art.render(c.art)}</span>
+        <span class="name">${esc(c.name)}</span>
+        <span class="blurb">${esc(c.blurb)}</span>
+        ${Art.stars(store.catStars[c.id] || 0)}
+      </button>`).join('');
+    mount(`
+      <section class="screen screen-cats has-nav">
+        <div class="head"><h2 class="h2">Choisis ton thème</h2></div>
+        <button class="daily${pale ? ' pale' : ''}" data-act="mode" data-mode="defi" style="--cc:${daily.color}">
+          <span class="d-art">${Art.render(daily.art)}</span>
+          <span class="d-txt"><small>Thème du jour</small><b>${esc(daily.name)}</b><span>${esc(daily.blurb)}</span></span>
+          <span class="d-go">${Art.icons.next}</span>
+        </button>
+        <div class="cat-grid">
+          <button class="cat all" data-act="start" data-cat="all" style="--i:0">
+            <span class="art">${Emoji.html('1f3b2')}</span>
+            <span><span class="name">Tout mélanger</span><br><span class="blurb">10 questions au hasard, tous les thèmes</span></span>
+          </button>
+          ${cards}
+        </div>
+      </section>`, 'cats');
+  }
+
+  // ---------- partie ----------
+  function newGame(cat, mode = 'classic') {
+    const pool = cat === 'all' ? QUESTIONS : QUESTIONS.filter((q) => q.cat === cat);
+    const endless = mode === 'chrono' || mode === 'survie';
+    const qs = shuffle(pool).slice(0, endless ? pool.length : QUESTIONS_PER_GAME).map((q) => {
+      const order = shuffle([0, 1, 2, 3]);
+      return { ...q, answers: order.map((i) => q.answers[i]), correct: order.indexOf(q.correct) };
+    });
+    const lives = mode === 'survie' ? 1 : mode === 'chrono' ? 99 : store.startLives || 3;
+    const qtime = mode === 'chrono' ? 0 : mode === 'survie' ? 10 : QUESTION_TIME;
+    const xpMul = mode === 'defi' && store.daily !== dayKey() ? 2 : 1;
+    return { cat, mode, qs, i: 0, lives, maxLives: lives, qtime, xpMul, left: 60000, xp: 0, streak: 0, bestStreak: 0, correct: 0, locked: false, chest: null, done: 0, log: [] };
+  }
+
+  function quiz(cat, mode = 'classic') {
+    game = newGame(cat, mode);
+    const c = cat === 'all' ? null : catById(cat);
+    const pill = mode === 'chrono' ? `<span class="cat-pill" style="--cc:#1CB0F6"><span class="mini">${Emoji.html('26a1')}</span><span class="nm">Chrono</span></span>`
+      : mode === 'survie' ? `<span class="cat-pill" style="--cc:#FF4B4B"><span class="mini">${Emoji.html('2764')}</span><span class="nm">Survie</span></span>`
+      : c ? `<span class="cat-pill" style="--cc:${c.color}"><span class="mini">${Art.render(c.art)}</span><span class="nm">${esc(c.name)}</span>${game.xpMul > 1 ? '<span class="x2">XP x2</span>' : ''}</span>`
+      : `<span class="cat-pill" style="--cc:#F77F00"><span class="mini">${Emoji.html('1f3b2')}</span><span class="nm">Tout mélangé</span></span>`;
+    mount(`
+      <section class="screen screen-quiz">
+        <div class="hud">
+          <button class="icon-btn quit" data-act="quit" aria-label="Quitter">${Art.icons.close}</button>
+          <div class="prog" id="prog"><div class="fill"></div></div>
+          ${mode === 'chrono' ? '<span class="gclock" id="gclock">60</span>' : `<div class="hearts" id="hearts">${Array.from({ length: game.maxLives }, (_, i) => Art.heart(i)).join('')}</div>`}
+        </div>
+        <div class="subhud">
+          ${pill}<span class="grow"></span>
+          <span class="streak" id="streak" title="Série de bonnes réponses"><span class="fslot"></span><span class="odo" data-v="0"><span class="col"><b>0</b></span></span></span>
+          <span class="mult" id="mult" style="--mc:${MULT_COLORS[0]}">x1</span>
+          <span class="chip xp" id="xpChip">${Emoji.html('1f48e')}<span id="xpN">0</span></span>
+        </div>
+        <div id="qwrap"></div>
+      </section>`, 'quiz');
+    flame = Flame.create($('streak').querySelector('.fslot'), { h: 28 });
+    renderQuestion();
+    if (mode === 'chrono') countdownIntro(() => startClock());
+  }
+
+  // 3, 2, 1… Partez ! puis 60 secondes au total
+  function countdownIntro(done) {
+    const g = game;
+    g.paused = true;
+    const o = document.createElement('div'); o.className = 'go-count';
+    document.body.appendChild(o);
+    const steps = ['3', '2', '1', 'Partez !'];
+    steps.forEach((s, k) => later(() => {
+      o.innerHTML = `<span class="${k === 3 ? 'go' : ''}">${s}</span>`;
+      if (k === 3) { Sfx.zap(); Fx.burst(innerWidth / 2, innerHeight * 0.45, { n: 40, speed: 520, spread: Math.PI * 2 }); } else Sfx.tock();
+    }, k * 650));
+    later(() => { o.remove(); if (game === g) { g.paused = false; done(); } }, steps.length * 650 + 150);
+  }
+  let clockRaf = 0;
+  function startClock() {
+    const g = game;
+    const clock = $('gclock'), fill = $('prog').querySelector('.fill');
+    let last = performance.now(), shown = 60;
+    const frame = (now) => {
+      const dt = now - last; last = now;
+      if (game !== g || g.over) return;
+      if (!g.paused && !document.hidden) g.left -= dt;
+      fill.style.width = Math.max(0, g.left / 600) + '%';
+      const s = Math.max(0, Math.ceil(g.left / 1000));
+      if (s !== shown) {
+        shown = s; clock.textContent = s;
+        if (s <= 5 && s > 0) {
+          clock.classList.add('low'); clock.classList.remove('beat'); void clock.offsetWidth; clock.classList.add('beat');
+          const v = document.createElement('div'); v.className = 'vign'; document.body.appendChild(v); setTimeout(() => v.remove(), 750);
+          Sfx.tock(); Fx.buzz(25);
+        }
+      }
+      if (g.left <= 0) {
+        g.over = true; g.locked = true;
+        const a = $('answers'); if (a) a.classList.add('locked');
+        const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Temps écoulé';
+        document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
+        Sfx.slam(); Fx.shake(app, 8); Feedback.hide(true);
+        later(() => go(results), 1300);
+        return;
+      }
+      clockRaf = requestAnimationFrame(frame);
+    };
+    clockRaf = requestAnimationFrame(frame);
+  }
+
+  // compteur qui roule comme un compteur kilométrique
+  function odo(el, to) {
+    const col = el.querySelector('.col'), from = +el.dataset.v || 0;
+    if (from === to) return;
+    el.dataset.v = to;
+    col.style.transition = 'none'; col.style.transform = '';
+    col.innerHTML = to > from ? `<b>${from}</b><b>${to}</b>` : `<b>${to}</b><b>${from}</b>`;
+    if (to < from) col.style.transform = 'translateY(-50%)';
+    void col.offsetWidth; col.style.transition = '';
+    col.style.transform = to > from ? 'translateY(-50%)' : 'translateY(0)';
+  }
+
+  function updateHud() {
+    const g = game;
+    const prog = $('prog');
+    if (g.mode === 'survie') prog.querySelector('.fill').style.width = Math.min(100, (g.done / Math.max(10, (store.bestSurvie || 0) + 1)) * 100) + '%';
+    else if (g.mode !== 'chrono') prog.querySelector('.fill').style.width = (g.done / g.qs.length) * 100 + '%';
+    prog.classList.toggle('hot', g.streak >= 3 && g.streak < 5);
+    prog.classList.toggle('power', g.streak >= 5);
+    const st = $('streak');
+    st.classList.toggle('lit', g.streak > 0);
+    st.classList.toggle('power', g.streak >= 5);
+    odo(st.querySelector('.odo'), g.streak);
+    document.body.classList.toggle('power-mode', g.streak >= 5);
+    setMult(multFor(g.streak));
+    updateHearts();
+  }
+  function updateHearts() {
+    const g = game;
+    document.querySelectorAll('#hearts .heart').forEach((h, i) => {
+      h.classList.toggle('lost', i >= g.lives);
+      h.classList.toggle('last', g.lives === 1 && i === 0);
+    });
+  }
+
+  function setMult(m) {
+    const el = $('mult');
+    if (!el) return;
+    const prev = +el.dataset.m || 1;
+    el.dataset.m = m;
+    el.innerHTML = 'x' + m;
+    el.style.setProperty('--mc', MULT_COLORS[m - 1]);
+    if (m === prev) return;
+    if (m > prev) {
+      const k = m - 1;
+      el.animate([
+        { transform: `scale(${1.25 + k * 0.14}) rotate(${k % 2 ? 8 : -8}deg)` },
+        { transform: `scale(1) translateX(${-(2 + k * 2)}px)`, offset: 0.45 },
+        { transform: `translateX(${2 + k * 1.5}px)`, offset: 0.6 },
+        { transform: `translateX(${-(1 + k)}px)`, offset: 0.75 },
+        { transform: 'none' },
+      ], { duration: 520, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+      if (m === 5) { const c = Fx.center(el); Fx.burst(c.x, c.y, { n: 22, colors: ['#FF4B4B', '#FF9600', '#FFC800'], speed: 320, spread: Math.PI * 2, kind: 'sq', size: 6, grav: 300 }); }
+    } else {
+      el.animate([{ transform: 'scale(1.2)' }, { transform: 'scale(.7)', offset: 0.4 }, { transform: 'none' }], { duration: 450, easing: 'ease-out' });
+    }
+  }
+
+  // ---------- chrono : barre qui fond + dernières secondes ----------
+  let timerRaf = 0;
+  function stopTimer() {
+    cancelAnimationFrame(timerRaf); timerRaf = 0;
+    document.body.classList.remove('low-time');
+  }
+  function startTimer() {
+    const g = game;
+    stopTimer();
+    const bar = $('tbar'), sec = $('tsec');
+    if (!bar) return;
+    const fill = bar.querySelector('i');
+    if (!g.qtime) return;
+    let left = g.qtime * 1000, last = performance.now(), shown = g.qtime;
+    const frame = (now) => {
+      const dt = now - last; last = now;
+      if (!game || game !== g || g.locked) { stopTimer(); return; }
+      if (!g.paused && !document.hidden) left -= dt;
+      const k = Math.max(0, left / (g.qtime * 1000));
+      fill.style.transform = `scaleX(${k})`;
+      bar.dataset.lvl = k > 0.45 ? 'ok' : k > 0.22 ? 'mid' : 'low';
+      const s = Math.ceil(left / 1000);
+      if (s !== shown && s >= 0) {
+        shown = s; sec.textContent = s;
+        if (s <= 3 && s > 0) {
+          document.body.classList.add('low-time');
+          sec.classList.remove('beat'); void sec.offsetWidth; sec.classList.add('beat');
+          const v = document.createElement('div'); v.className = 'vign'; document.body.appendChild(v); setTimeout(() => v.remove(), 750);
+          Sfx.tock(); Fx.buzz(25);
+        } else if (s <= 6 && s > 0) Sfx.tick();
+      }
+      if (left <= 0) { stopTimer(); timeUp(); return; }
+      timerRaf = requestAnimationFrame(frame);
+    };
+    timerRaf = requestAnimationFrame(frame);
+  }
+
+  function renderQuestion() {
+    const g = game, q = g.qs[g.i], c = catById(q.cat);
+    g.locked = false;
+    let w = 0;
+    const words = esc(q.q).split(' ').map((x) => `<span class="w" style="--w:${w++}">${x}</span>`).join(' ');
+    const ansDelay = Math.max(150, w * 55 - 120);
+    $('qwrap').innerHTML = `
+      <div class="qflip" id="qflip"><div class="qturn">
+        <div class="qcard card">
+          ${g.qtime ? `<span class="tsec" id="tsec">${g.qtime}</span>` : ''}
+          <div class="art">${Art.render(q.art || c.art)}</div>
+          <p class="q">${words}</p>
+          ${g.qtime ? '<div class="tbar" id="tbar" data-lvl="ok"><i></i></div>' : ''}
+        </div>
+        <div class="qback" aria-live="polite"></div>
+      </div></div>
+      <div class="answers" id="answers">
+        ${q.answers.map((a, i) => `<button class="ans" data-act="answer" data-i="${i}" style="--d:${ansDelay + i * 70}ms"><span class="k">${'ABCD'[i]}</span><span>${esc(a)}</span></button>`).join('')}
+      </div>`;
+    scan($('qwrap'));
+    updateHud();
+    later(startTimer, ansDelay + 4 * 70 + 250);
+  }
+
+  // le temps est écoulé : compte comme une erreur
+  function timeUp() {
+    const g = game;
+    if (!g || g.locked) return;
+    g.locked = true;
+    const q = g.qs[g.i];
+    const wrap = $('answers'); wrap.classList.add('locked');
+    g.done++;
+    g.log.push({ q, pick: -1, ok: false, late: true });
+    const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Temps écoulé';
+    document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
+    Sfx.slam(); Fx.shake(app, 8);
+    miss(null, q, [...wrap.children]);
+  }
+
+  const OK_TITLES = ['Bravo !', 'Parfait !', 'Excellent !', 'Tu gères !', 'Bien vu !'];
+  const OK_EMOJI = ['1f973', '1f60e', '1f389'];
+
+  function answer(btn) {
+    const g = game;
+    if (!g || g.locked) return;
+    g.locked = true;
+    const i = +btn.dataset.i, q = g.qs[g.i], ok = i === q.correct;
+    const wrap = $('answers'); wrap.classList.add('locked');
+    const btns = [...wrap.children];
+    g.done++;
+    g.log.push({ q, pick: i, ok });
+    stopTimer();
+    if (ok) {
+      g.streak++; g.correct++; g.bestStreak = Math.max(g.bestStreak, g.streak);
+      const gain = gainFor(g.streak) * g.xpMul, before = g.xp; g.xp += gain;
+      if (flame) { g.streak === 1 ? flame.kindle() : flame.bump(); flame.level(g.streak); }
+      btn.classList.add('right'); Fx.shine(btn); Fx.sparkles(btn, { n: 8, colors: ['#58CC02', '#FFFFFF', '#FFC800'] });
+      btns.forEach((b) => b !== btn && b.classList.add('dim'));
+      Sfx.correct(); Sfx.streak(g.streak); Fx.buzz(20);
+      const r = btn.getBoundingClientRect();
+      const tap = lastTap && performance.now() - lastTap.t < 1500 && lastTap.x >= r.left && lastTap.x <= r.right && lastTap.y >= r.top && lastTap.y <= r.bottom ? lastTap : { x: r.left + r.width * 0.7, y: r.top + r.height / 2 };
+      Fx.floatText(tap.x, tap.y - 10, '+' + gain, { color: MULT_COLORS[multFor(g.streak) - 1], size: 26 + multFor(g.streak) * 3 });
+      Fx.flyTo('+' + gain + ' XP', btn, $('xpChip'), () => {
+        const chip = $('xpChip'); if (!chip) return;
+        Fx.countUp($('xpN'), g.xp, { from: before, dur: 500, every: 4, onTick: () => Sfx.tick(),
+          onDone: () => { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } });
+        Sfx.coin();
+      });
+      if (!g.streakRecord && store.bestStreak >= 2 && g.streak === store.bestStreak + 1) {
+        g.streakRecord = true;
+        later(() => Fx.achieve({ art: Emoji.html('1f525'), label: 'Nouveau record', title: 'Série de ' + g.streak + ' !', color: '#FF7A1A' }), 400);
+      }
+      updateHud();
+      let wait = 500;
+      if (g.streak === 5) { later(powerUp, 300); wait = 1700; }
+      else if (g.streak === 10) { later(() => { Feedback.announce({ title: 'Perfect run', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451', rays: true }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }, 300); wait = 1700; }
+      else if (g.streak >= 3) { later(() => Feedback.combo('COMBO x' + g.streak, btn), 150); wait = 900; }
+      showSheet(true, q, btn, wait, g.streak < 3);
+    } else {
+      miss(btn, q, btns);
+    }
+  }
+
+  // erreur (ou temps écoulé) : la case fait « non », puis la bonne réponse clignote
+  function miss(btn, q, btns) {
+    const g = game;
+    stopTimer();
+    {
+      const lost = g.streak;
+      g.streak = 0; g.lives--;
+      if (flame) { flame.douse(); flame.level(0); }
+      if (btn) btn.classList.add('wrong');
+      const good = btns[q.correct];
+      later(() => { good.classList.add('right', 'reveal'); }, btn ? 380 : 150);
+      btns.forEach((b) => b !== btn && b !== good && b.classList.add('dim'));
+      if (btn) Sfx.wrong(); Fx.buzz([40, 40, 40]); if (lost >= 3) Sfx.brk();
+      const h = document.querySelectorAll('#hearts .heart')[g.lives];
+      if (h) {
+        Art.breakHeart(h);
+        const c = Fx.center(h);
+        Fx.burst(c.x, c.y, { n: 14, colors: ['#FF4B4B', '#D93A3A', '#FFB3B3'], speed: 260, spread: Math.PI * 2, kind: 'sq', size: 6, grav: 600 });
+      }
+      updateHud();
+      showSheet(false, q, btn || document.querySelector('.qcard'), btn ? 0 : 700, !!btn);
+    }
+  }
+
+  function powerUp() {
+    const chip = $('streak');
+    if (!chip) return;
+    Fx.bolt(chip, {
+      onHit: () => {
+        Fx.flash(); Fx.shake(app, 11); Sfx.zap(); Fx.buzz([30, 20, 60]);
+        const c = Fx.center(chip);
+        Fx.burst(c.x, c.y, { n: 24, colors: ['#FFC800', '#FFF7B0', '#F77F00'], speed: 380, spread: Math.PI * 2, kind: 'sq', size: 7, grav: 500 });
+        later(() => Feedback.announce({ title: 'Power mode', sub: 'Multiplicateur x5 !', color: '#F77F00', emoji: '26a1', rays: true }), 250);
+      },
+    });
+  }
+
+  const OK_WORDS = ['PARFAIT !', 'EXCELLENT !', 'BIEN VU !', 'BRAVO !'];
+  function showSheet(ok, q, btn, delay = 0, word = true) {
+    const g = game;
+    if (g.mode === 'chrono') {
+      later(() => { if (game === g && !g.over) next(); }, Math.max(ok ? 450 : 1000, delay));
+      return;
+    }
+    const last = g.lives <= 0 || g.i >= g.qs.length - 1;
+    Feedback.show({
+      ok,
+      title: ok ? OK_TITLES[Math.floor(Math.random() * OK_TITLES.length)] : g.lives <= 0 ? 'Plus de vies !' : 'Pas tout à fait…',
+      emoji: ok ? OK_EMOJI[Math.floor(Math.random() * OK_EMOJI.length)] : '1f62c',
+      factHtml: (ok ? '' : `Bonne réponse : <b>${esc(q.answers[q.correct])}</b>. `) + esc(q.fact),
+      btnLabel: last ? 'Voir mon résultat' : 'Continuer',
+      word: !word ? '' : ok ? OK_WORDS[Math.floor(Math.random() * OK_WORDS.length)] : 'RATÉ…',
+      delay,
+      anchor: btn,
+      card: $('qflip'),
+    });
+  }
+
+  function next() {
+    const g = game;
+    Feedback.hide();
+    if (g.over) return;
+    if (g.lives <= 0 || g.i >= g.qs.length - 1) { g.over = true; go(results); return; }
+    g.i++;
+    renderQuestion();
+  }
+
+  // ---------- résultats ----------
+  function results() {
+    const g = game;
+    const endless = g.mode === 'chrono' || g.mode === 'survie';
+    const failed = !endless && g.lives <= 0, perfect = !endless && g.correct === g.qs.length;
+    const score = endless ? g.correct : g.xp + Math.max(0, g.lives) * 15;
+    const recKey = g.mode === 'chrono' ? 'bestChrono' : g.mode === 'survie' ? 'bestSurvie' : 'bestScore';
+    const record = score > (store[recKey] || 0) && score > 0;
+    const xpBefore = store.totalXp;
+    store.totalXp += g.xp; store.gamesPlayed++;
+    if (record) store[recKey] = score;
+    store.bestStreak = Math.max(store.bestStreak, g.bestStreak);
+    if (!endless && g.cat !== 'all') store.catStars[g.cat] = Math.max(store.catStars[g.cat] || 0, starsFor(g.correct));
+    if (g.mode === 'defi') store.daily = dayKey();
+    g.chest = rollRarity(endless ? Math.min(1, g.correct / 15) : g.correct / g.qs.length, perfect);
+    save();
+    const lvlE = endless ? (g.correct >= 15 ? 3 : g.correct >= 10 ? 2 : g.correct >= 5 ? 1 : 0) : -1;
+    const title = g.mode === 'chrono' ? ['Chrono fini', 'Rapide !', 'Très rapide !', 'Éclair !'][lvlE]
+      : g.mode === 'survie' ? ['Éliminé !', 'Survivant !', 'Coriace !', 'Invincible !'][lvlE]
+      : failed ? 'Plus de vies…' : perfect ? 'Sans-faute !' : g.correct >= 7 ? 'Bravo !' : g.correct >= 4 ? 'Pas mal !' : 'Courage !';
+    const sub = g.mode === 'chrono' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} en 60 secondes`
+      : g.mode === 'survie' ? `Tu as tenu ${g.correct} question${g.correct > 1 ? 's' : ''}`
+      : failed ? 'Tu feras mieux la prochaine fois.' : perfect ? 'Tu connais la Côte d’Ivoire par cœur.' : g.correct >= 7 ? 'Belle partie, champion !' : 'Chaque partie t’apprend quelque chose.';
+    const em = endless ? ['1f62c', '1f60e', '1f973', '1f3c6'][lvlE] : failed ? '1f62c' : perfect ? '1f3c6' : g.correct >= 7 ? '1f973' : g.correct >= 4 ? '1f60e' : '1f4a1';
+    const tone = endless ? ['#F77F00', '#1CB0F6', '#58CC02', '#A560F0'][lvlE] : failed ? '#FF4B4B' : perfect ? '#A560F0' : g.correct >= 7 ? '#58CC02' : g.correct >= 4 ? '#1CB0F6' : '#F77F00';
+    const pct = Math.round((g.correct / Math.max(1, g.done)) * 100);
+    const nStars = endless ? lvlE : starsFor(g.correct);
+    const starSvg = (on, k) => `<i class="${on ? 'on' : ''}" style="--k:${k}">${Art.icons.star}</i>`;
+    const dots = (endless ? g.log.map((l) => l.q) : g.qs).map((q, k) => {
+      const l = g.log[k];
+      return l ? `<button class="rz-dot ${l.ok ? 'ok' : 'ko'}" data-act="recap" data-k="${k}" style="--k:${k}">${k + 1}</button>`
+        : `<span class="rz-dot skip" style="--k:${k}">${k + 1}</span>`;
+    }).join('');
+    const rr = RARITY[g.chest];
+    mount(`
+      <section class="screen screen-results" style="--tone:${tone}">
+        <div class="rz-hero" style="--i:0"><span class="rz-rays"></span>
+          <div class="em">${Emoji.html(em)}</div><h2>${title}</h2><p>${sub}</p></div>
+        <div class="rz-score card" style="--i:1">
+          ${record ? '<span class="record">Nouveau record !</span>' : ''}
+          <div class="rz-stars">${[0, 1, 2].map((k) => starSvg(k < nStars, k)).join('')}</div>
+          <div class="rz-val"><span id="scoreN">0</span><small>${endless ? (score > 1 ? 'bonnes réponses' : 'bonne réponse') : 'points'}</small></div>
+          <div class="rz-chips">
+            <span style="--c:#FFB800"><b data-v="${g.xp}" data-f="+">+0</b> XP</span>
+            <span style="--c:#1CB0F6"><b data-v="${pct}" data-f="%">0%</b> justes</span>
+            <span style="--c:#FF7A1A"><b data-v="${g.bestStreak}" data-f="x">x0</b> série</span>
+          </div>
+        </div>
+        <div class="rz-recap card" style="--i:2">
+          <div class="rz-h"><b>Tes réponses</b><span>${g.correct} bonne${g.correct > 1 ? 's' : ''} · touche pour revoir</span></div>
+          <div class="rz-dots">${dots}</div>
+        </div>
+        ${levelBar(xpBefore, 'resLvl')}
+        <div class="res-cta" style="--i:4">
+          <button class="rz-chest" data-act="chest" style="--rc:${RAR[g.chest]}">
+            <span class="rc-art">${Art.chest}</span>
+            <span class="rc-txt"><small>Récompense</small><b>Coffre ${rr.label.toLowerCase()}</b><span>Touche pour l’ouvrir</span></span>
+            <span class="rc-go">${Art.icons.next}</span>
+          </button>
+          <div class="row"><button class="btn ghost" data-act="replay">Rejouer</button><button class="btn ghost" data-act="home">Accueil</button></div>
+        </div>
+      </section>`, 'results');
+    if (perfect) { Fx.flash('cyan-flash', 950); Fx.comet(); }
+    const sc = $('scoreN');
+    Fx.countUp(sc, score, { dur: 1600, every: Math.max(1, Math.round(score / 14)), onTick: () => Sfx.tick(),
+      onDone: () => { if (!sc.isConnected) return; sc.classList.remove('land'); void sc.offsetWidth; sc.classList.add('land'); Sfx.coin(); } });
+    document.querySelectorAll('.rz-stars i.on').forEach((st, k) => later(() => {
+      st.classList.add('pop'); Sfx.note(k * 2); Fx.buzz(15);
+      const r = Fx.center(st); Fx.burst(r.x, r.y, { n: 14, speed: 300, size: 9, spread: Math.PI * 2, grav: 250, kind: 'star', colors: ['#FFC800', '#FFFFFF'] });
+    }, 900 + k * 350));
+    if (record) later(() => Fx.achieve({ art: Emoji.html('1f3c6'), label: 'Nouveau record', title: score + (endless ? (g.mode === 'chrono' ? ' en 60 s' : ' questions') : ' points'), color: '#FFC800' }), 1900);
+    document.querySelectorAll('.rz-chips b').forEach((b, k) => later(() => {
+      const f = b.dataset.f;
+      Fx.countUp(b, +b.dataset.v, { dur: 700, fmt: (n) => (f === '%' ? n + '%' : f + n) });
+    }, 500 + k * 150));
+    later(() => animateLevel($('resLvl'), xpBefore, store.totalXp), 1500);
+    if (failed) Sfx.lose(); else { Sfx.fanfare(); if (g.correct >= 5) later(() => Fx.rain(perfect ? 200 : 100), 250); }
+    if (record) later(() => Sfx.stamp(), 1000);
+  }
+
+  // ---------- coffre ----------
+  function chest(rarity, fromLab) {
+    const badge = pickBadge(rarity);
+    chestState = { rarity, badge, taps: 0, opened: false };
+    if (game && !fromLab) game.chest = null;
+    mount(`
+      <section class="screen screen-chest">
+        <div class="head"><button class="icon-btn" data-act="home" aria-label="Fermer">${Art.icons.close}</button><h2 class="h2">Ton coffre</h2></div>
+        <div class="chest-stage">
+          <div id="revealSlot"></div>
+          <div class="chest-box" id="chestBox" style="--rc:${RAR[rarity]}">
+            <div class="rays" id="rays"></div>
+            <button class="chest idle" id="chest" data-act="chestTap" aria-label="Ouvrir le coffre">${Art.chest}</button>
+          </div>
+          <div class="pips" id="pips"><i></i><i></i><i></i></div>
+          <p class="tap-hint" id="hint">Tape 3 fois pour l’ouvrir !</p>
+        </div>
+        <div class="res-cta" id="chestActions" style="visibility:hidden">
+          <div class="row"><button class="btn ghost" data-act="collection">Collection</button>
+            <button class="btn" data-act="${fromLab ? 'lab' : 'replay'}">${fromLab ? 'Labo' : 'Rejouer'}</button></div>
+        </div>
+      </section>`, 'chest');
+  }
+
+  function chestTap() {
+    const s = chestState;
+    if (!s || s.opened) return;
+    const el = $('chest');
+    s.taps++;
+    el.classList.remove('idle', 'tap'); void el.offsetWidth; el.classList.add('tap');
+    document.querySelectorAll('#pips i').forEach((p, i) => p.classList.toggle('on', i < s.taps));
+    Sfx.chestTap(s.taps); Fx.buzz(15 + s.taps * 10);
+    Fx.sparkles(el, { n: 3 + s.taps * 2 });
+    if (s.taps < 3) return;
+    s.opened = true;
+    later(() => {
+      el.classList.add('open'); $('rays').classList.add('on');
+      Sfx.card(); Sfx.shimmer(); Fx.buzz([30, 30, 60]);
+      if (s.rarity === 'epic' || s.rarity === 'legendary') Sfx.fanfare();
+      const c = Fx.center(el), col = RAR[s.rarity];
+      Fx.burst(c.x, c.y - 20, { n: 26, colors: [col, '#FFFFFF', col], speed: 640, kind: 'gem', size: 10 });
+      Fx.burst(c.x, c.y - 20, { n: s.rarity === 'legendary' ? 90 : 50, speed: 560 });
+      $('hint').remove(); $('pips').remove();
+      later(reveal, 650);
+    }, 220);
+  }
+
+  function badgeCard(b, { isNew, count } = {}) {
+    const r = RARITY[b.rarity];
+    return `<div class="reveal card" style="--rc:${RAR[b.rarity]}">
+      ${isNew ? '<span class="newtag">Nouveau !</span>' : ''}
+      <div class="medal">${Art.render(b.art)}</div>
+      <div><span class="rtag ${b.rarity === 'legendary' ? 'dark' : ''}">${r.label}</span><h3>${esc(b.name)}</h3><p>${esc(b.desc)}</p>
+      ${count > 1 ? `<p style="margin-top:4px">Tu l’as ${count} fois</p>` : ''}</div>
+    </div>`;
+  }
+
+  function badgeDetail(b) {
+    const n = store.badges[b.id] || 0, r = RARITY[b.rarity];
+    const rank = ['common', 'rare', 'epic', 'legendary'].indexOf(b.rarity) + 1;
+    const stars = [1, 2, 3, 4].map((i) => `<i class="${i <= rank ? 'on' : ''}">${Art.icons.star || '★'}</i>`).join('');
+    return `<div class="bdetail r-${b.rarity}">
+      <div class="bd-hero">
+        <span class="bd-rays"></span>
+        ${n > 1 ? `<span class="bd-cnt">x${n}</span>` : ''}
+        <div class="bd-medal">${Art.render(b.art)}</div>
+      </div>
+      <span class="rtag ${b.rarity === 'legendary' || b.rarity === 'common' ? 'dark' : ''}">${r.label}</span>
+      <h3 class="bd-name">${esc(b.name)}</h3>
+      <p class="bd-desc">${esc(b.desc)}</p>
+      <div class="bd-stats">
+        <div><b>${n}</b><span>${n > 1 ? 'exemplaires' : 'exemplaire'}</span></div>
+        <div><span class="bd-stars">${stars}</span><span>coffre ${r.label.toLowerCase()}</span></div>
+      </div>
+    </div>`;
+  }
+
+  function reveal() {
+    const s = chestState;
+    const isNew = !store.badges[s.badge.id];
+    store.badges[s.badge.id] = (store.badges[s.badge.id] || 0) + 1;
+    save();
+    const slot = $('revealSlot');
+    slot.innerHTML = badgeCard(s.badge, { isNew, count: store.badges[s.badge.id] });
+    scan(slot);
+    $('chestBox').classList.add('small');
+    later(() => { Fx.sparkles(slot.firstElementChild, { n: 14, colors: [RAR[s.rarity], '#FFFFFF', '#FFC800'] }); Sfx.pop(); if (isNew) Sfx.stamp(); }, 450);
+    if (isNew) later(() => Fx.achieve({ art: Art.render(s.badge.art), label: 'Succès débloqué', title: s.badge.name, color: RAR[s.rarity] }), 900);
+    $('chestActions').style.visibility = 'visible';
+  }
+
+  // ---------- collection ----------
+  function collection() {
+    const owned = BADGES.filter((b) => store.badges[b.id]).length, total = BADGES.length;
+    const order = ['legendary', 'epic', 'rare', 'common'];
+    const C = 2 * Math.PI * 34;
+    const dots = (r) => BADGES.filter((b) => b.rarity === r).map((b) => `<i class="${store.badges[b.id] ? 'on' : ''}"></i>`).join('');
+    const sections = order.map((r, si) => {
+      const list = BADGES.filter((b) => b.rarity === r);
+      const cells = list.map((b, i) => {
+        const n = store.badges[b.id] || 0, k = si * 4 + i;
+        if (!n) return `<button class="badge locked" data-act="mystery" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
+          <div class="art sil">${Art.render(b.art)}</div><div class="nm">???</div></button>`;
+        return `<button class="badge got ${r}" data-act="badge" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
+          ${n > 1 ? `<span class="cnt">x${n}</span>` : ''}<div class="art">${Art.render(b.art)}</div><div class="nm">${esc(b.name)}</div></button>`;
+      }).join('');
+      return `<div class="coll-sec" style="--rc:${RAR[r]};--i:${si + 2}">
+        <div class="sec-head"><span class="rpill">${RARITY[r].label}</span><span class="rdots">${dots(r)}</span></div>
+        <div class="coll-grid">${cells}</div></div>`;
+    }).join('');
+    mount(`
+      <section class="screen screen-coll has-nav">
+        <div class="head"><h2 class="h2">Ma collection</h2></div>
+        <div class="coll-head card" style="--i:1">
+          <div class="cring"><svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="34"/><circle class="fg" cx="40" cy="40" r="34" stroke-dasharray="${C}" stroke-dashoffset="${C}" style="--off:${C * (1 - owned / total)}"/></svg>
+            <div class="cnum"><b>${owned}</b><span>${owned > 1 ? 'badges' : 'badge'}</span></div></div>
+          <div class="grow">
+            <strong>${owned === total ? 'Collection complète !' : owned ? 'Ta vitrine prend forme' : 'Ta vitrine est vide'}</strong>
+            <span class="mut">${owned === total ? 'Tu es une légende.' : 'Encore ' + (total - owned) + ' à découvrir dans les coffres'}</span>
+            <div class="rsum">${order.map((r) => `<span style="--rc:${RAR[r]}"><em></em>${RARITY[r].label.toLowerCase()}<span class="rdots">${dots(r)}</span></span>`).join('')}</div>
+          </div>
+        </div>
+        ${sections}
+        <button class="btn big" data-act="play" style="margin-top:6px">Gagner des badges</button>
+      </section>`, 'collection');
+  }
+
+
+  // ---------- labo secret ----------
+  let labLives = 3;
+  function lab() {
+    labLives = 3;
+    const lv = levelInfo(store.totalXp);
+    mount(`
+      <section class="screen screen-lab">
+        <div class="head"><button class="icon-btn" data-act="home" aria-label="Retour">${Art.icons.back}</button><h2 class="h2">Labo secret</h2></div>
+        <div class="lab">
+          <div class="lab-card card"><h3>Apparence</h3>
+            <div class="lab-row"><button class="btn small ghost" data-act="setTheme" data-v="light">Clair</button>
+              <button class="btn small ghost" data-act="setTheme" data-v="dark">Sombre</button><button class="btn small ghost" data-act="setTheme" data-v="">Système</button></div></div>
+          <div class="lab-card card"><h3>XP et niveau</h3><p class="mut" id="labXp">${store.totalXp} XP · niveau ${lv.level}</p>
+            <div class="lab-row"><button class="btn small ghost" data-act="labXp" data-v="50">+50</button><button class="btn small ghost" data-act="labXp" data-v="500">+500</button>
+              <button class="btn small ghost" data-act="labXp" data-v="0">Remettre à 0</button></div></div>
+          <div class="lab-card card"><h3>Vies au départ</h3>
+            <div class="lab-row"><input type="range" min="1" max="5" value="${store.startLives}" id="labLives"><output id="labLivesOut">${store.startLives}</output></div></div>
+          <div class="lab-card card"><h3>Cœurs</h3><div class="hearts" id="labHearts">${Art.heart(0)}${Art.heart(1)}${Art.heart(2)}</div>
+            <div class="lab-row"><button class="btn small red" data-act="labHurt">Perdre</button><button class="btn small ok" data-act="labHeal">Regagner</button></div></div>
+          <div class="lab-card card"><h3>Combos</h3>
+            <div class="lab-row"><button class="btn small y" data-act="labCombo" data-v="3">x3</button><button class="btn small" data-act="labCombo" data-v="5">x5 éclair</button>
+              <button class="btn small violet" data-act="labCombo" data-v="10">x10</button></div></div>
+          <div class="lab-card card"><h3>Coffre</h3>
+            <div class="lab-row">${Object.keys(RARITY).map((r) => `<button class="btn small" style="--c:${RAR[r]};--cd:color-mix(in srgb,${RAR[r]} 70%,#000)" data-act="labChest" data-v="${r}">${RARITY[r].label}</button>`).join('')}</div></div>
+          <div class="lab-card card"><h3>Effets</h3>
+            <div class="lab-row"><button class="btn small ghost" data-act="labCurtain">Rideau</button><button class="btn small ghost" data-act="labConfetti">Confettis</button>
+              <button class="btn small ghost" data-act="labPerfect">Flash sans-faute</button></div></div>
+          <div class="lab-card card"><h3>Tout effacer</h3><p class="mut">Supprime le score, l’XP, les étoiles et les badges de cet appareil.</p>
+            <button class="btn small red" data-act="labReset">Réinitialiser</button></div>
+        </div>
+      </section>`, 'lab');
+    const lives = $('labLives');
+    lives.oninput = () => { store.startLives = +lives.value; $('labLivesOut').textContent = lives.value; save(); };
+  }
+  function labHeartsState() {
+    document.querySelectorAll('#labHearts .heart').forEach((x, i) => { x.classList.toggle('lost', i >= labLives); x.classList.toggle('last', labLives === 1 && i === 0); });
+  }
+
+  // ---------- actions ----------
+  let logoTaps = 0, logoTimer = 0;
+  const actions = {
+    play: () => tab(categories, 'cats'),
+    stat: (t) => {
+      const k = t.dataset.k;
+      if (k === 'stars') {
+        const rows = CATEGORIES.map((c) => `<button class="srow2" data-r="ok" data-cat="${c.id}" style="--cc:${c.color}"><span class="sa">${Art.render(c.art)}</span><span class="grow">${esc(c.name)}</span>${Art.stars(store.catStars[c.id] || 0)}</button>`).join('');
+        const m = dialog({ body: `<div class="sl-head">${Emoji.html('2b50')}<div><h3>${totalStars()} ${totalStars() > 1 ? 'étoiles' : 'étoile'}</h3><p>Jusqu’à 3 par thème. Touche un thème pour jouer.</p></div></div><div class="starlist">${rows}</div>`, cancel: { label: 'Fermer', cls: 'mut' } });
+        document.querySelectorAll('.starlist [data-cat]').forEach((b) => b.addEventListener('click', () => setTimeout(() => go(quiz, b.dataset.cat), 220)));
+        return m;
+      }
+      const streak = k === 'streak';
+      dialog({
+        center: true,
+        emoji: streak ? '1f525' : '1f3c6',
+        title: streak ? `${store.bestStreak} d’affilée` : `${store.bestScore} points`,
+        text: streak ? 'Ta meilleure série de bonnes réponses sans te tromper.' : 'Ton meilleur score sur une partie.',
+        ok: { label: streak ? 'Battre ma série' : 'Battre mon record' }, cancel: { label: 'Plus tard', cls: 'mut' },
+      }).then((go2) => { if (go2) go(categories); });
+    },
+    home: () => tab(home, 'home'),
+    collection: () => tab(collection, 'collection'),
+    profile: () => tab(profile, 'profile'),
+    lab: () => go(lab),
+    start: (t) => go(quiz, t.dataset.cat),
+    replay: () => go(quiz, game ? game.cat : 'all', game ? game.mode : 'classic'),
+    mode: (t) => {
+      const m = t.dataset.mode;
+      if (m === 'defi') go(quiz, dailyCat().id, 'defi');
+      else if (m === 'mix') go(quiz, 'all', 'classic');
+      else go(quiz, 'all', m);
+    },
+    recap: (t) => {
+      const l = game && game.log[+t.dataset.k];
+      if (!l) return;
+      const q = l.q;
+      const rows = q.answers.map((a, k) => `<div class="rc-ans ${k === q.correct ? 'ok' : k === l.pick ? 'ko' : ''}"><span class="lt">${'ABCD'[k]}</span>${esc(a)}</div>`).join('');
+      dialog({ center: true, body: `<div class="recap"><span class="rtag" style="--rc:${l.ok ? 'var(--ok)' : 'var(--red)'}">Question ${+t.dataset.k + 1} · ${l.ok ? 'Bien joué' : l.late ? 'Temps écoulé' : 'Raté'}</span>
+        <h3>${esc(q.q)}</h3><div class="rc-list">${rows}</div><p>${esc(q.fact)}</p></div>`, ok: { label: 'Compris' } });
+    },
+    quit: async () => {
+      if (game) game.paused = true;
+      const stay = await dialog({ emoji: '1f97a', title: 'Tu pars déjà ?', text: 'Ta progression sera perdue.', row: true,
+        ok: { label: 'Continuer', cls: 'ok' }, cancel: { label: 'Quitter', cls: 'red', btn: true } });
+      if (stay === false) go(home);
+      else if (game) game.paused = false;
+    },
+    answer,
+    next,
+    chest: () => { if (game && game.chest) go(chest, game.chest); else go(categories); },
+    chestTap,
+    mystery: (t) => {
+      const b = BADGES.find((x) => x.id === t.dataset.id), r = RARITY[b.rarity];
+      Sfx.soft();
+      dialog({ center: true, body: `<div class="mystery" style="--rc:${RAR[b.rarity]}"><div class="art sil">${Art.render(b.art)}</div><span class="rtag" style="--rc:${RAR[b.rarity]}">${r.label}</span></div>`,
+        title: 'Badge mystère', text: b.rarity === 'common' ? 'Il se cache dans n’importe quel coffre.' : 'Il se cache dans un coffre ' + r.label.toLowerCase() + '. Vise un sans-faute !',
+        ok: { label: 'Jouer pour le gagner', cls: '' }, cancel: { label: 'Plus tard', cls: 'mut' } }).then((go2) => { if (go2) go(categories); });
+    },
+    badge: (t) => {
+      const b = BADGES.find((x) => x.id === t.dataset.id);
+      dialog({ center: true, body: badgeDetail(b), ok: { label: 'Fermer', cls: 'rcbtn r-' + b.rarity } });
+    },
+    sound: (t) => { store.sound = !store.sound; Sfx.enabled = store.sound; save(); const g = t.querySelector('.tog'); if (g) g.classList.toggle('on', store.sound); else t.innerHTML = store.sound ? Art.icons.soundOn : Art.icons.soundOff; },
+    theme: (t) => { store.theme = currentTheme() === 'dark' ? 'light' : 'dark'; save(); applyTheme(); const g = t.querySelector('.tog'); if (g) g.classList.toggle('on', currentTheme() === 'dark'); else t.innerHTML = currentTheme() === 'dark' ? Art.icons.sun : Art.icons.moon; },
+    setTheme: (t) => { store.theme = t.dataset.v || null; save(); applyTheme(); },
+    logo: () => {
+      logoTaps++; clearTimeout(logoTimer);
+      logoTimer = setTimeout(() => { logoTaps = 0; }, 1500);
+      Sfx.soft();
+      if (logoTaps >= 5) { logoTaps = 0; Sfx.levelUp(); go(lab); }
+    },
+    labXp: (t) => {
+      const v = +t.dataset.v; store.totalXp = v ? store.totalXp + v : 0; save();
+      $('labXp').textContent = `${store.totalXp} XP · niveau ${levelInfo(store.totalXp).level}`; Sfx.coin();
+    },
+    labHurt: () => {
+      if (labLives <= 0) return;
+      labLives--;
+      const h = document.querySelectorAll('#labHearts .heart')[labLives];
+      Art.breakHeart(h); const c = Fx.center(h);
+      Fx.burst(c.x, c.y, { n: 14, colors: ['#FF4B4B', '#D93A3A', '#FFB3B3'], speed: 260, spread: Math.PI * 2, kind: 'sq', size: 6, grav: 600 });
+      Sfx.wrong(); Fx.buzz([40, 40, 40]); labHeartsState();
+    },
+    labHeal: () => {
+      if (labLives >= 3) return;
+      const h = document.querySelectorAll('#labHearts .heart')[labLives];
+      labLives++;
+      h.classList.remove('gain'); void h.offsetWidth; h.classList.add('gain'); Sfx.pop(); Fx.sparkles(h, { n: 6, colors: ['#FF4B4B', '#FFFFFF'] });
+      labHeartsState();
+    },
+    labCombo: (t) => {
+      const n = +t.dataset.v;
+      Sfx.streak(n);
+      if (n === 3) Feedback.combo('COMBO x3', t);
+      else if (n === 5) Fx.bolt(t, { onHit: () => { Fx.flash(); Fx.shake(app, 11); Sfx.zap(); Fx.buzz([30, 20, 60]); Feedback.announce({ title: 'Power mode', sub: 'Multiplicateur x5 !', color: '#F77F00', emoji: '26a1', rays: true }); } });
+      else { Feedback.announce({ title: 'Perfect run', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451' }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }
+    },
+    labChest: (t) => go(chest, t.dataset.v, true),
+    labCurtain: () => go(lab),
+    labConfetti: () => { Fx.burst(innerWidth / 2, innerHeight * 0.6, { n: 90, speed: 800 }); Sfx.fanfare(); },
+    labPerfect: () => { Fx.flash('cyan-flash', 950); Fx.comet(); Sfx.fanfare(); },
+    labReset: async () => {
+      const okReset = await dialog({ emoji: '1f62c', title: 'Tout effacer ?', text: 'Ton score, ton XP, tes étoiles et tes badges seront supprimés de cet appareil.',
+        ok: { label: 'Tout effacer', cls: 'red' }, cancel: { label: 'Annuler', cls: 'mut' } });
+      if (!okReset) return;
+      store = { ...DEFAULT, sound: store.sound, theme: store.theme, badges: {}, catStars: {} }; save(); Sfx.lose(); go(home);
+    },
+  };
+  const QUIET = new Set(['stat', 'answer', 'chestTap', 'logo', 'sound', 'labCombo', 'labHurt', 'labHeal', 'labConfetti', 'labPerfect', 'labXp', 'badge', 'quit', 'labReset']);
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act]');
+    if (!t || t.closest('.modal')) return;
+    const a = t.dataset.act;
+    if (!actions[a]) return;
+    if (!QUIET.has(a)) Sfx.tap();
+    actions[a](t);
+  });
+  document.addEventListener('keydown', (e) => {
+    const m = document.querySelector('.modal');
+    if (m) { if (e.key === 'Escape') m._close(); return; }
+    if (screen === 'quiz' && game) {
+      const k = '1234abcd'.indexOf(e.key.toLowerCase());
+      if (k >= 0 && !game.locked) { const b = document.querySelectorAll('#answers .ans')[k % 4]; if (b) answer(b); }
+      else if ((e.key === 'Enter' || e.key === ' ') && document.querySelector('[data-act=next]')) { e.preventDefault(); next(); }
+    }
+  });
+
+  // ---------- démarrage ----------
+  function splash() {
+    const sp = document.createElement('div');
+    sp.className = 'splash';
+    sp.innerHTML = `${logoHtml('on-o')}<div class="sp-dots"><i></i><i></i><i></i></div>`;
+    Emoji.scan(sp);
+    document.body.appendChild(sp);
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = '#F77F00';
+    let done = false;
+    const end = () => {
+      if (done) return; done = true;
+      sp.classList.add('out'); applyTheme(); home();
+      setTimeout(() => sp.remove(), 450);
+    };
+    sp.addEventListener('click', end);
+    setTimeout(end, 1700);
+  }
+  splash();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {}));
+  }
+})();
