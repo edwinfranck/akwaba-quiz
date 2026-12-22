@@ -2,6 +2,10 @@
 
 Le quiz 100 % culture ivoirienne. Petite PWA en HTML, CSS et JavaScript, sans framework ni étape de build, qui fonctionne hors ligne une fois chargée.
 
+**En ligne : https://akwaba-quiz.vercel.app**
+
+L'ancienne adresse GitHub Pages redirige vers celle-ci et n'est plus mise à jour.
+
 ## Lancer
 
 Il suffit de servir le dossier avec n'importe quel serveur statique, par exemple :
@@ -11,6 +15,16 @@ npx serve .
 ```
 
 Ouvrir ensuite l'adresse affichée. Le service worker ne marche pas en `file://` : il faut un serveur (ou HTTPS en ligne).
+
+## Mettre en ligne
+
+```
+node tools/build-sw.mjs   # d'abord, sinon le cache hors ligne reste périmé
+vercel deploy --prod
+```
+
+Le projet Vercel n'est pas relié au dépôt : la mise en ligne est manuelle, depuis
+cette machine. `.vercelignore` écarte `maquette`, `tools` et `.vscode`.
 
 Après chaque modification d'un fichier, régénérer la liste du cache hors ligne :
 
