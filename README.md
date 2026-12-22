@@ -18,19 +18,27 @@ Ouvrir ensuite l'adresse affichée. Le service worker ne marche pas en `file://`
 
 ## Mettre en ligne
 
+Rien à faire : un `git push` sur `main` déploie en production. Le dépôt est relié
+au projet Vercel, qui met l'adresse officielle à jour en une quinzaine de secondes.
+
+Vercel lance `node tools/build-sw.mjs` à chaque déploiement : la liste du cache
+hors ligne est donc toujours à jour, même si on a oublié de la régénérer en local.
+`.vercelignore` écarte `maquette` et `.vscode`.
+
+Pour pousser à la main sans passer par git :
+
 ```
-node tools/build-sw.mjs   # d'abord, sinon le cache hors ligne reste périmé
 vercel deploy --prod
 ```
 
-Le projet Vercel n'est pas relié au dépôt : la mise en ligne est manuelle, depuis
-cette machine. `.vercelignore` écarte `maquette`, `tools` et `.vscode`.
-
-Après chaque modification d'un fichier, régénérer la liste du cache hors ligne :
+En local, après avoir modifié un fichier, régénérer la liste du cache hors ligne
+pour tester le mode hors connexion dans le bon état :
 
 ```
 node tools/build-sw.mjs
 ```
+
+Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
 
 ## Contenu
 
