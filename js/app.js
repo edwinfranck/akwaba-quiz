@@ -94,12 +94,27 @@
     cloze: { label: 'Complète la phrase', color: '#1CB0F6' },
     truefalse: { label: 'Vrai ou faux ?', color: '#58CC02' },
     plusmoins: { label: 'Plus ou moins ?', color: '#FF9F1C' },
+    emoji: { label: 'Devine le mot', color: '#E11D48' },
+    anagramme: { label: 'Remets dans l’ordre', color: '#14B8A6' },
+    estimation: { label: 'À ton avis…', color: '#B45309' },
   };
   // Vrai/Faux et Plus/Moins n'ont pas de réponses écrites dans data.js : les deux tuiles
   // sont toujours les mêmes, et leur ordre ne doit pas bouger (« Vrai » reste à gauche).
   const FIXED_ANSWERS = { truefalse: ['Vrai', 'Faux'], plusmoins: ['Plus', 'Moins'] };
   function prepare(q) {
     const mode = q.mode || 'quiz';
+    // L'anagramme et l'estimation n'ont pas de tuiles : on leur fabrique quand même la
+    // réponse attendue, pour que le journal et le récapitulatif les traitent comme les autres.
+    if (mode === 'anagramme') {
+      let melange = [...q.mot];
+      do { melange = shuffle(melange); } while (melange.join('') === q.mot && q.mot.length > 1);
+      return { ...q, mode, melange, answers: [q.mot], correct: 0 };
+    }
+    if (mode === 'estimation') {
+      const pas = q.pas || Math.max(1, Math.round((q.max - q.min) / 100));
+      const depart = Math.round((q.min + q.max) / 2 / pas) * pas;
+      return { ...q, mode, pas, depart, answers: [nombre(q.valeur) + (q.unite ? ' ' + q.unite : '')], correct: 0 };
+    }
     const answers = FIXED_ANSWERS[mode] || q.answers;
     if (!SHUFFLE_OK.has(mode)) return { ...q, mode, answers, correct: q.correct };
     const order = shuffle(answers.map((_, i) => i));
@@ -290,18 +305,34 @@
     return { n: 0, state: 'off' };
   }
   const dailyCat = () => { const d = new Date(), day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); return CATEGORIES[day % CATEGORIES.length]; };
+  // ---------- les formats de partie ----------
+  // Chaque format est une scène du pays : le délestage qui coupe le courant, le gbaka
+  // d'où l'on descend à la première erreur, le maquis où l'on reste tant qu'on veut,
+  // le farotage où l'on mise devant tout le monde. Les règles vivent toutes ici.
+  //   sansFin : la partie n'a pas de nombre de questions fixé
+  //   rec     : la clé du record dans la sauvegarde
+  //   jauge   : ce qui s'affiche à droite du bandeau (coeurs, horloge, cagnotte, compteur)
   const MODES = {
-    classic: { name: 'Classique' },
-    defi: { name: 'Défi du jour' },
-    chrono: { name: 'Chrono', total: 60 },
-    survie: { name: 'Survie' },
+    classic: { name: 'Classique', emoji: '1f3b2', color: '#58CC02', rec: 'bestScore', jauge: 'coeurs' },
+    defi: { name: 'Défi du jour', emoji: '1f381', color: '#F77F00', rec: 'bestScore', jauge: 'coeurs' },
+    chrono: { name: 'Le Délestage', sub: '60 secondes avant la coupure', emoji: '26a1', color: '#1CB0F6',
+      sansFin: true, rec: 'bestChrono', jauge: 'horloge', total: 60 },
+    survie: { name: 'Le Gbaka', sub: 'Une erreur et tu descends', emoji: '1f68c', fige: 0.08, color: '#FF4B4B',
+      sansFin: true, rec: 'bestSurvie', jauge: 'coeurs' },
+    maquis: { name: 'Le Maquis', sub: 'On reste tant qu’on veut', emoji: '1f357', color: '#A855F7',
+      sansFin: true, rec: 'bestMaquis', jauge: 'compteur' },
+    farot: { name: 'Le Farotage', sub: 'Mise tes points avant de répondre', emoji: '1f48e', color: '#FFB800',
+      rec: 'bestFarot', jauge: 'cagnotte' },
   };
+  const def = (m) => MODES[m] || MODES.classic;
+  const modeEmoji = (d) => Emoji.html(d.emoji, d.fige ? { static: d.fige } : {});
+  const POT_DEPART = 500;
   let lastTap = null;
   addEventListener('pointerdown', (e) => { lastTap = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
 
   // carte de mode, d'après la maquette : couleur pleine (vedette) ou neutre avec icône colorée
   const modeCard = (id, emoji, color, title, sub, tag, solid) => `<button class="mode ${solid ? 'solid' : 'plain'}" data-act="mode" data-mode="${id}" style="--mc:${color}">
-      <span class="m-top"><span class="m-ic">${Emoji.html(emoji)}</span><span class="m-tag">${tag}</span></span>
+      <span class="m-top"><span class="m-ic">${Emoji.html(emoji, (MODES[id] || {}).fige ? { static: MODES[id].fige } : {})}</span><span class="m-tag">${tag}</span></span>
       <span class="m-txt"><b>${title}</b><span>${esc(sub)}</span></span></button>`;
 
   // La semaine écoulée : sept pastilles, du plus ancien à aujourd'hui.
@@ -358,8 +389,10 @@
         <h2 class="sec-t" style="--i:3">Modes de jeu</h2>
         <div class="modes" style="--i:4">
           ${modeCard('defi', '1f381', '#F77F00', 'Défi du jour', daily.name, store.daily === dayKey() ? 'Relevé' : 'XP x2', true)}
-          ${modeCard('chrono', '26a1', '#1CB0F6', 'Chrono', '60 secondes', store.bestChrono ? 'Record ' + store.bestChrono : '60 s', true)}
-          ${modeCard('survie', '2764', '#FF4B4B', 'Survie', '1 seule vie', store.bestSurvie ? 'Max ' + store.bestSurvie : '1 vie')}
+          ${modeCard('chrono', '26a1', '#1CB0F6', 'Le Délestage', '60 s avant la coupure', store.bestChrono ? 'Record ' + store.bestChrono : '60 s', true)}
+          ${modeCard('survie', '1f68c', '#FF4B4B', 'Le Gbaka', 'Erreur = terminus', store.bestSurvie ? 'Max ' + store.bestSurvie : '1 vie')}
+          ${modeCard('maquis', '1f357', '#A855F7', 'Le Maquis', 'Jusqu’à la fermeture', store.bestMaquis ? 'Record ' + store.bestMaquis : 'Sans fin')}
+          ${modeCard('farot', '1f48e', '#FFB800', 'Le Farotage', 'Mise tes points', store.bestFarot ? 'Record ' + nombre(store.bestFarot) : '500 pts')}
           ${modeCard('mix', '1f3b2', '#58CC02', 'Mélange', 'Tous les thèmes', '10 Q')}
         </div>
       </section>`, 'home');
@@ -441,32 +474,39 @@
   // ---------- partie ----------
   function newGame(cat, mode = 'classic') {
     const pool = cat === 'all' ? QUESTIONS : QUESTIONS.filter((q) => q.cat === cat);
-    const endless = mode === 'chrono' || mode === 'survie';
+    const d = def(mode), endless = !!d.sansFin;
     // Les questions encore jamais posées passent devant ; les autres suivent, pour qu'une
     // partie sans fin ne s'arrête pas net quand le vivier frais est consommé.
     const fresh = freshFrom(pool, endless ? Math.min(pool.length, 25) : QUESTIONS_PER_GAME);
     const isFresh = new Set(fresh);
     const ordered = shuffle(fresh).concat(shuffle(pool.filter((q) => !isFresh.has(q))));
     const qs = ordered.slice(0, endless ? pool.length : QUESTIONS_PER_GAME).map(prepare);
-    const lives = mode === 'survie' ? 1 : mode === 'chrono' ? 99 : store.startLives || 3;
-    const qtime = mode === 'chrono' ? 0 : mode === 'survie' ? 10 : QUESTION_TIME;
+    // Au maquis et au farotage, ce ne sont pas des cœurs qui tiennent la partie :
+    // c'est l'envie de rester, ou la cagnotte. On met les vies hors d'atteinte.
+    const lives = mode === 'survie' ? 1 : mode === 'chrono' || mode === 'maquis' || mode === 'farot' ? 99 : store.startLives || 3;
+    const qtime = mode === 'chrono' ? 0 : mode === 'survie' ? 10 : mode === 'maquis' ? 20 : QUESTION_TIME;
     const xpMul = mode === 'defi' && store.daily !== dayKey() ? 2 : 1;
-    return { cat, mode, qs, i: 0, lives, maxLives: lives, qtime, xpMul, left: 60000, xp: 0, streak: 0, bestStreak: 0, correct: 0, locked: false, chest: null, done: 0, log: [] };
+    return { cat, mode, qs, i: 0, lives, maxLives: lives, qtime, xpMul, left: 60000, xp: 0, streak: 0,
+      bestStreak: 0, correct: 0, locked: false, chest: null, done: 0, log: [], pot: POT_DEPART, bet: 0 };
   }
 
   function quiz(cat, mode = 'classic') {
     game = newGame(cat, mode);
-    const c = cat === 'all' ? null : catById(cat);
-    const pill = mode === 'chrono' ? `<span class="cat-pill" style="--cc:#1CB0F6"><span class="mini">${Emoji.html('26a1')}</span><span class="nm">Chrono</span></span>`
-      : mode === 'survie' ? `<span class="cat-pill" style="--cc:#FF4B4B"><span class="mini">${Emoji.html('2764')}</span><span class="nm">Survie</span></span>`
+    const d = def(mode), c = cat === 'all' ? null : catById(cat);
+    const pill = d.sub || mode === 'farot'
+      ? `<span class="cat-pill" style="--cc:${d.color}"><span class="mini">${modeEmoji(d)}</span><span class="nm">${esc(d.name)}</span></span>`
       : c ? `<span class="cat-pill" style="--cc:${c.color}"><span class="mini">${Art.render(c.art)}</span><span class="nm">${esc(c.name)}</span>${game.xpMul > 1 ? '<span class="x2">XP x2</span>' : ''}</span>`
       : `<span class="cat-pill" style="--cc:#F77F00"><span class="mini">${Emoji.html('1f3b2')}</span><span class="nm">Tout mélangé</span></span>`;
+    const jauge = d.jauge === 'horloge' ? '<span class="gclock" id="gclock">60</span>'
+      : d.jauge === 'cagnotte' ? `<span class="gpot" id="gpot">${nombre(POT_DEPART)}</span>`
+      : d.jauge === 'compteur' ? '<span class="gcount" id="gcount">0</span>'
+      : `<div class="hearts" id="hearts">${Array.from({ length: game.maxLives }, (_, i) => Art.heart(i)).join('')}</div>`;
     mount(`
       <section class="screen screen-quiz">
         <div class="hud">
           <button class="icon-btn quit" data-act="quit" aria-label="Quitter">${Art.icons.close}</button>
           <div class="prog" id="prog"><div class="fill"></div></div>
-          ${mode === 'chrono' ? '<span class="gclock" id="gclock">60</span>' : `<div class="hearts" id="hearts">${Array.from({ length: game.maxLives }, (_, i) => Art.heart(i)).join('')}</div>`}
+          ${jauge}
         </div>
         <div class="subhud">
           ${pill}<span class="grow"></span>
@@ -477,8 +517,61 @@
         <div id="qwrap"></div>
       </section>`, 'quiz');
     flame = Flame.create($('streak').querySelector('.fslot'), { h: 28 });
-    renderQuestion();
+    if (mode === 'farot') renderMise(); else renderQuestion();
     if (mode === 'chrono') countdownIntro(() => startClock());
+  }
+
+  // ---------- Le Farotage : on mise avant de voir la question ----------
+  // Faroter, c'est sortir son argent devant tout le monde. La cagnotte part de 500 :
+  // une bonne réponse double la mise, une mauvaise l'emporte. À zéro, la soirée est finie.
+  function misesFor(pot) {
+    const crans = [['Un quart', 0.25], ['La moitié', 0.5], ['Tout faroter', 1]];
+    const out = [];
+    crans.forEach(([label, part]) => {
+      const v = Math.max(25, Math.min(pot, Math.round(pot * part / 25) * 25));
+      if (!out.some((m) => m.v === v)) out.push({ label, v });
+    });
+    return out;
+  }
+  function renderMise() {
+    const g = game;
+    g.locked = true;
+    stopTimer();
+    const mises = misesFor(g.pot);
+    $('qwrap').innerHTML = `
+      <div class="qcard card mise-card">
+        <span class="qtag" style="--qc:#FFB800">Question ${g.i + 1}</span>
+        <div class="art">${Emoji.html('1f48e')}</div>
+        <p class="q">Combien tu farotes ?</p>
+        <p class="qind">Tu as <b>${nombre(g.pot)}</b> points en poche</p>
+      </div>
+      <div class="answers" id="mises">
+        ${mises.map((m, i) => `<button class="ans mise" data-act="mise" data-v="${m.v}" style="--d:${150 + i * 80}ms">
+          <span class="k">${Emoji.html('1f48e')}</span><span>${m.label}</span><b>${nombre(m.v)}</b></button>`).join('')}
+      </div>`;
+    scan($('qwrap'));
+    updateHud();
+  }
+  function mise(t) {
+    const g = game;
+    if (!g || g.mode !== 'farot') return;
+    g.bet = +t.dataset.v;
+    Sfx.coin();
+    renderQuestion();
+  }
+  // La cagnotte après la réponse. Appelé une seule fois par question, des deux côtés.
+  function farotApres(ok) {
+    const g = game;
+    if (g.mode !== 'farot') return;
+    const avant = g.pot;
+    g.pot = Math.max(0, g.pot + (ok ? g.bet : -g.bet));
+    g.lives = g.pot > 0 ? 99 : 0;
+    const el = $('gpot');
+    if (el) {
+      Fx.countUp(el, g.pot, { from: avant, dur: 600, fmt: nombre });
+      el.classList.remove('up', 'down'); void el.offsetWidth;
+      el.classList.add(ok ? 'up' : 'down');
+    }
   }
 
   // 3, 2, 1… Partez ! puis 60 secondes au total
@@ -516,10 +609,13 @@
       if (g.left <= 0) {
         g.over = true; g.locked = true;
         const a = $('answers'); if (a) a.classList.add('locked');
-        const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Temps écoulé';
+        // le délestage : le courant saute pour de bon, puis on fait les comptes
+        const noir = document.createElement('div'); noir.className = 'coupure';
+        document.body.appendChild(noir); setTimeout(() => noir.remove(), 1200);
+        const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Le courant a sauté';
         document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
         Sfx.slam(); Fx.shake(app, 8); Feedback.hide(true);
-        later(() => go(results), 1300);
+        later(() => go(results), 1400);
         return;
       }
       clockRaf = requestAnimationFrame(frame);
@@ -543,6 +639,7 @@
     const g = game;
     const prog = $('prog');
     if (g.mode === 'survie') prog.querySelector('.fill').style.width = Math.min(100, (g.done / Math.max(10, (store.bestSurvie || 0) + 1)) * 100) + '%';
+    else if (g.mode === 'maquis') prog.querySelector('.fill').style.width = Math.min(100, (g.correct / Math.max(10, (store.bestMaquis || 0) + 1)) * 100) + '%';
     else if (g.mode !== 'chrono') prog.querySelector('.fill').style.width = (g.done / g.qs.length) * 100 + '%';
     prog.classList.toggle('hot', g.streak >= 3 && g.streak < 5);
     prog.classList.toggle('power', g.streak >= 5);
@@ -555,6 +652,8 @@
     if (tier > before) { st.classList.remove('tierup'); void st.offsetWidth; st.classList.add('tierup'); }
     else if (tier < before) st.classList.remove('tierup');
     odo(st.querySelector('.odo'), g.streak);
+    const cpt = $('gcount');
+    if (cpt && +cpt.textContent !== g.correct) { cpt.textContent = g.correct; cpt.classList.remove('bump'); void cpt.offsetWidth; cpt.classList.add('bump'); }
     document.body.classList.toggle('power-mode', g.streak >= 5);
     setMult(multFor(g.streak));
     updateHearts();
@@ -645,42 +744,133 @@
     return { html, count: w };
   }
 
-  function renderQuestion() {
-    const g = game, q = g.qs[g.i], c = catById(q.cat);
-    g.locked = false;
-    const { html: words, count } = wordsHtml(q.q);
-    const tag = MODE_TAG[q.mode];
-    const ansDelay = Math.max(150, count * 55 - 120);
-    // PLUS OU MOINS compare deux choses : le repère montre sa valeur, la cible garde la
-    // sienne cachée jusqu'à la réponse. L'illustration du thème laisse la place au duel.
-    const compare = q.mode === 'plusmoins' ? `
+  const nombre = (n) => Number(n).toLocaleString('fr-FR');
+  const valeurTxt = (q) => nombre(q.valeur) + (q.unite ? ' ' + q.unite : '');
+  const LIBRE = new Set(['anagramme', 'estimation']);   // pas de tuiles : le joueur compose
+
+  // Le corps de la carte, selon le type. Le reste de la carte (minuteur, étiquette,
+  // texte de la question) est commun : un type n'a que son illustration à fournir.
+  function corpsHtml(q, c) {
+    if (q.mode === 'plusmoins') return `
       <div class="cmp">
         <div class="cmp-row"><span class="e">${Art.render(q.ref.art)}</span><span class="l">${esc(q.ref.label)}</span><span class="v">${esc(q.ref.value)}</span></div>
         <span class="cmp-vs">contre</span>
         <div class="cmp-row tgt"><span class="e">${Art.render(q.target.art)}</span><span class="l">${esc(q.target.label)}</span><span class="v" id="tgtVal">?</span></div>
-      </div>` : '';
+      </div>`;
+    // Devine le mot : une suite de dessins à lire comme une devinette. On passe par
+    // Art.render, donc une suite peut mêler émojis animés, attiéké, cacao et drapeau.
+    if (q.mode === 'emoji') return `
+      <div class="suite">${q.suite.map((e, k) => `<span class="se" style="--k:${k}">${Art.render(e)}</span>`).join('<span class="sp">+</span>')}</div>`;
+    return `<div class="art">${Art.render(q.art || c.art)}</div>`;
+  }
+
+  // Ce qui sert à répondre : des tuiles, des lettres à remettre dans l'ordre, un curseur.
+  function reponsesHtml(q, d) {
+    if (q.mode === 'anagramme') return `
+      <div class="libre anag" id="libre">
+        <div class="ana-slots" id="anaSlots">${[...q.mot].map((_, k) => `<i data-s="${k}"></i>`).join('')}</div>
+        <div class="ana-pool" id="anaPool">${q.melange.map((l, k) =>
+          `<button class="ana-l" data-act="anaLetter" data-k="${k}" style="--d:${d + k * 45}ms">${esc(l)}</button>`).join('')}</div>
+        <div class="ana-act">
+          <button class="btn ghost sm" data-act="anaUndo">Effacer</button>
+          <button class="btn ok sm" data-act="anaOk" id="anaOk" disabled>Valider</button>
+        </div>
+      </div>`;
+    if (q.mode === 'estimation') return `
+      <div class="libre esti" id="libre">
+        <div class="esti-val"><b id="estiN">${nombre(q.depart)}</b><span>${esc(q.unite || '')}</span></div>
+        <input class="esti-range" id="estiRange" type="range" aria-label="Ton estimation"
+          min="${q.min}" max="${q.max}" step="${q.pas}" value="${q.depart}">
+        <div class="esti-ends"><span>${nombre(q.min)}</span><span>${nombre(q.max)}</span></div>
+        <button class="btn ok" data-act="estiOk">Je réponds</button>
+      </div>`;
+    return `
+      <div class="answers${DUO_ICON[0][q.mode] ? ' duo' : ''}" id="answers">
+        ${q.answers.map((a, i) => {
+          const ic = DUO_ICON[i] && DUO_ICON[i][q.mode];
+          return `<button class="ans${ic ? ' big' : ''}" data-act="answer" data-i="${i}" style="--d:${d + i * 70}ms">
+            <span class="k">${ic || 'ABCD'[i]}</span><span>${esc(a)}</span></button>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function renderQuestion() {
+    const g = game, q = g.qs[g.i], c = catById(q.cat);
+    g.locked = false;
+    anaPris = [];
+    const { html: words, count } = wordsHtml(q.q);
+    const tag = MODE_TAG[q.mode];
+    const ansDelay = Math.max(150, count * 55 - 120);
+    const corps = corpsHtml(q, c);
+    const avant = q.mode === 'plusmoins';          // l'illustration passe sous la question
     $('qwrap').innerHTML = `
       <div class="qflip" id="qflip"><div class="qturn">
-        <div class="qcard card${q.mode === 'plusmoins' ? ' no-art' : ''}">
+        <div class="qcard card${avant ? ' no-art' : ''}">
           ${g.qtime ? `<span class="tsec" id="tsec">${g.qtime}</span>` : ''}
           ${tag ? `<span class="qtag" style="--qc:${tag.color}">${esc(tag.label)}</span>` : ''}
-          ${compare ? '' : `<div class="art">${Art.render(q.art || c.art)}</div>`}
+          ${avant ? '' : corps}
           <p class="q">${words}</p>
-          ${compare}
+          ${q.indice ? `<p class="qind">${esc(q.indice)}</p>` : ''}
+          ${avant ? corps : ''}
           ${g.qtime ? '<div class="tbar" id="tbar" data-lvl="ok"><i></i></div>' : ''}
         </div>
         <div class="qback" aria-live="polite"></div>
       </div></div>
-      <div class="answers${DUO_ICON[0][q.mode] ? ' duo' : ''}" id="answers">
-        ${q.answers.map((a, i) => {
-          const ic = DUO_ICON[i] && DUO_ICON[i][q.mode];
-          return `<button class="ans${ic ? ' big' : ''}" data-act="answer" data-i="${i}" style="--d:${ansDelay + i * 70}ms">
-            <span class="k">${ic || 'ABCD'[i]}</span><span>${esc(a)}</span></button>`;
-        }).join('')}
-      </div>`;
+      ${reponsesHtml(q, ansDelay)}`;
     scan($('qwrap'));
+    if (q.mode === 'estimation') {
+      const r = $('estiRange'), n = $('estiN');
+      r.addEventListener('input', () => { n.textContent = nombre(+r.value); });
+    }
     updateHud();
-    later(startTimer, ansDelay + q.answers.length * 70 + 250);
+    later(startTimer, ansDelay + (LIBRE.has(q.mode) ? q.mot ? q.mot.length * 45 : 0 : q.answers.length * 70) + 250);
+  }
+
+  // ---------- anagramme : on compose le mot lettre par lettre ----------
+  let anaPris = [];
+  function anaMaj() {
+    const q = game.qs[game.i];
+    const slots = [...document.querySelectorAll('#anaSlots i')];
+    slots.forEach((s, k) => { s.textContent = anaPris[k] != null ? q.melange[anaPris[k]] : ''; s.classList.toggle('on', anaPris[k] != null); });
+    document.querySelectorAll('#anaPool .ana-l').forEach((b, k) => b.classList.toggle('used', anaPris.includes(k)));
+    const plein = anaPris.length === q.mot.length;
+    $('anaOk').disabled = !plein;
+    $('anaOk').classList.toggle('ready', plein);
+  }
+  function anaLetter(t) {
+    const g = game; if (!g || g.locked) return;
+    const k = +t.dataset.k, q = g.qs[g.i];
+    if (anaPris.includes(k) || anaPris.length >= q.mot.length) return;
+    anaPris.push(k); Sfx.tap(); anaMaj();
+    if (anaPris.length === q.mot.length) Sfx.pop();
+  }
+  function anaUndo() {
+    const g = game; if (!g || g.locked || !anaPris.length) return;
+    anaPris.pop(); Sfx.soft(); anaMaj();
+  }
+  function anaOk() {
+    const g = game; if (!g || g.locked) return;
+    const q = g.qs[g.i];
+    if (anaPris.length !== q.mot.length) return;
+    const saisie = anaPris.map((k) => q.melange[k]).join('');
+    const ok = saisie === q.mot;
+    const slots = $('anaSlots');
+    slots.classList.add(ok ? 'ok' : 'ko');
+    $('libre').classList.add('locked');
+    if (!ok) later(() => { slots.classList.remove('ko'); slots.classList.add('ok'); [...slots.children].forEach((s, k) => { s.textContent = q.mot[k]; s.classList.add('on'); }); }, 450);
+    answerLibre(ok, slots, saisie);
+  }
+
+  // ---------- estimation : un curseur, et une marge de tolérance ----------
+  function estiOk() {
+    const g = game; if (!g || g.locked) return;
+    const q = g.qs[g.i], v = +$('estiRange').value;
+    const ok = Math.abs(v - q.valeur) <= q.tol;
+    const bloc = $('libre');
+    bloc.classList.add('locked', ok ? 'ok' : 'ko');
+    bloc.insertAdjacentHTML('beforeend',
+      `<p class="esti-vrai">C’était <b>${esc(valeurTxt(q))}</b></p>`);
+    answerLibre(ok, bloc, nombre(v) + (q.unite ? ' ' + q.unite : ''));
   }
 
   // Ce que la question gardait pour elle : le mot du texte à trous, la valeur cachée du
@@ -698,13 +888,16 @@
     if (!g || g.locked) return;
     g.locked = true;
     const q = g.qs[g.i];
-    const wrap = $('answers'); wrap.classList.add('locked');
+    const wrap = $('answers');                     // absent en anagramme et en estimation
+    if (wrap) wrap.classList.add('locked');
+    const libre = $('libre');
+    if (libre) libre.classList.add('locked');
     g.done++;
-    g.log.push({ q, pick: -1, ok: false, late: true });
+    g.log.push({ q, pick: -1, ok: false, late: true, libre: !wrap });
     const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Temps écoulé';
     document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
     Sfx.slam(); Fx.shake(app, 8);
-    miss(null, q, [...wrap.children]);
+    miss(null, q, wrap ? [...wrap.children] : null, libre);
   }
 
   const OK_TITLES = ['Bravo !', 'Parfait !', 'Excellent !', 'Tu gères !', 'Bien vu !'];
@@ -721,58 +914,80 @@
     g.log.push({ q, pick: i, ok });
     stopTimer();
     if (ok) {
-      g.streak++; g.correct++; g.bestStreak = Math.max(g.bestStreak, g.streak);
-      const gain = gainFor(g.streak) * g.xpMul, before = g.xp; g.xp += gain;
-      if (flame) flame.setStreak(g.streak);
       btn.classList.add('right'); Fx.shine(btn); Fx.sparkles(btn, { n: 8, colors: ['#58CC02', '#FFFFFF', '#FFC800'] });
       btns.forEach((b) => b !== btn && b.classList.add('dim'));
-      Sfx.correct(); Sfx.streak(g.streak); Fx.buzz(20);
-      const r = btn.getBoundingClientRect();
-      const tap = lastTap && performance.now() - lastTap.t < 1500 && lastTap.x >= r.left && lastTap.x <= r.right && lastTap.y >= r.top && lastTap.y <= r.bottom ? lastTap : { x: r.left + r.width * 0.7, y: r.top + r.height / 2 };
-      Fx.floatText(tap.x, tap.y - 10, '+' + gain, { color: MULT_COLORS[multFor(g.streak) - 1], size: 26 + multFor(g.streak) * 3 });
-      Fx.flyTo('+' + gain + ' XP', btn, $('xpChip'), () => {
-        const chip = $('xpChip'); if (!chip) return;
-        Fx.countUp($('xpN'), g.xp, { from: before, dur: 500, every: 4, onTick: () => Sfx.tick(),
-          onDone: () => { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } });
-        Sfx.coin();
-      });
-      if (!g.streakRecord && store.bestStreak >= 2 && g.streak === store.bestStreak + 1) {
-        g.streakRecord = true;
-        later(() => Fx.achieve({ art: Emoji.html('1f525'), label: 'Nouveau record', title: 'Série de ' + g.streak + ' !', color: '#FF7A1A' }), 400);
-      }
-      updateHud();
-      let wait = 500;
-      if (g.streak === 5) { later(powerUp, 300); wait = 1700; }
-      else if (g.streak === 10) { later(() => { Feedback.announce({ title: 'Perfect run', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451', rays: true }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }, 300); wait = 1700; }
-      else if (g.streak >= 3) { later(() => Feedback.combo('COMBO x' + g.streak, btn), 150); wait = 900; }
-      showSheet(true, q, btn, wait, g.streak < 3);
+      bonneReponse(btn, q);
     } else {
       miss(btn, q, btns);
     }
   }
 
+  // Réponse sans tuile à cocher : anagramme composée, curseur d'estimation.
+  // Le journal garde la saisie du joueur pour le récapitulatif de fin de partie.
+  function answerLibre(ok, ancre, saisie) {
+    const g = game;
+    if (!g || g.locked) return;
+    g.locked = true;
+    const q = g.qs[g.i];
+    g.done++;
+    g.log.push({ q, pick: ok ? q.correct : -1, ok, libre: true, saisie });
+    stopTimer();
+    if (ok) bonneReponse(ancre, q);
+    else miss(null, q, null, ancre);
+  }
+
+  // Tout ce qui récompense une bonne réponse : série, XP, flamme, combos, panneau.
+  function bonneReponse(ancre, q) {
+    const g = game;
+    g.streak++; g.correct++; g.bestStreak = Math.max(g.bestStreak, g.streak);
+    farotApres(true);
+    const gain = gainFor(g.streak) * g.xpMul, before = g.xp; g.xp += gain;
+    if (flame) flame.setStreak(g.streak);
+    Sfx.correct(); Sfx.streak(g.streak); Fx.buzz(20);
+    const r = ancre.getBoundingClientRect();
+    const tap = lastTap && performance.now() - lastTap.t < 1500 && lastTap.x >= r.left && lastTap.x <= r.right && lastTap.y >= r.top && lastTap.y <= r.bottom ? lastTap : { x: r.left + r.width * 0.7, y: r.top + r.height / 2 };
+    Fx.floatText(tap.x, tap.y - 10, '+' + gain, { color: MULT_COLORS[multFor(g.streak) - 1], size: 26 + multFor(g.streak) * 3 });
+    Fx.flyTo('+' + gain + ' XP', ancre, $('xpChip'), () => {
+      const chip = $('xpChip'); if (!chip) return;
+      Fx.countUp($('xpN'), g.xp, { from: before, dur: 500, every: 4, onTick: () => Sfx.tick(),
+        onDone: () => { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } });
+      Sfx.coin();
+    });
+    if (!g.streakRecord && store.bestStreak >= 2 && g.streak === store.bestStreak + 1) {
+      g.streakRecord = true;
+      later(() => Fx.achieve({ art: Emoji.html('1f525'), label: 'Nouveau record', title: 'Série de ' + g.streak + ' !', color: '#FF7A1A' }), 400);
+    }
+    updateHud();
+    let wait = 500;
+    if (g.streak === 5) { later(powerUp, 300); wait = 1700; }
+    else if (g.streak === 10) { later(() => { Feedback.announce({ title: 'Sans-faute', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451', rays: true }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }, 300); wait = 1700; }
+    else if (g.streak >= 3) { later(() => Feedback.combo('COMBO x' + g.streak, ancre), 150); wait = 900; }
+    showSheet(true, q, ancre, wait, g.streak < 3);
+  }
+
   // erreur (ou temps écoulé) : la case fait « non », puis la bonne réponse clignote
-  function miss(btn, q, btns) {
+  function miss(btn, q, btns, ancre) {
     const g = game;
     stopTimer();
-    {
-      const lost = g.streak;
-      g.streak = 0; g.lives--;
-      if (flame) flame.setStreak(0);
-      if (btn) btn.classList.add('wrong');
+    const lost = g.streak;
+    g.streak = 0;
+    if (g.mode === 'farot') farotApres(false); else g.lives--;
+    if (flame) flame.setStreak(0);
+    if (btn) btn.classList.add('wrong');
+    if (btns) {
       const good = btns[q.correct];
       later(() => { good.classList.add('right', 'reveal'); }, btn ? 380 : 150);
       btns.forEach((b) => b !== btn && b !== good && b.classList.add('dim'));
-      if (btn) Sfx.wrong(); Fx.buzz([40, 40, 40]); if (lost >= 3) Sfx.brk();
-      const h = document.querySelectorAll('#hearts .heart')[g.lives];
-      if (h) {
-        Art.breakHeart(h);
-        const c = Fx.center(h);
-        Fx.burst(c.x, c.y, { n: 14, colors: ['#FF4B4B', '#D93A3A', '#FFB3B3'], speed: 260, spread: Math.PI * 2, kind: 'sq', size: 6, grav: 600 });
-      }
-      updateHud();
-      showSheet(false, q, btn || document.querySelector('.qcard'), btn ? 0 : 700, !!btn);
     }
+    if (btn) Sfx.wrong(); Fx.buzz([40, 40, 40]); if (lost >= 3) Sfx.brk();
+    const h = document.querySelectorAll('#hearts .heart')[g.lives];
+    if (h) {
+      Art.breakHeart(h);
+      const c = Fx.center(h);
+      Fx.burst(c.x, c.y, { n: 14, colors: ['#FF4B4B', '#D93A3A', '#FFB3B3'], speed: 260, spread: Math.PI * 2, kind: 'sq', size: 6, grav: 600 });
+    }
+    updateHud();
+    showSheet(false, q, btn || ancre || document.querySelector('.qcard'), btn ? 0 : 700, !!btn);
   }
 
   function powerUp() {
@@ -802,7 +1017,9 @@
     const revele = q.mode === 'cloze'
       ? `«&nbsp;${esc(q.q).replace(/_{2,}/, `<b>${esc(q.answers[q.correct])}</b>`)}&nbsp;» `
       : q.mode === 'plusmoins'
-        ? `${esc(q.ref.label)} : ${esc(q.ref.value)} · ${esc(q.target.label)} : <b>${esc(q.target.value)}</b>. ` : '';
+        ? `${esc(q.ref.label)} : ${esc(q.ref.value)} · ${esc(q.target.label)} : <b>${esc(q.target.value)}</b>. `
+      : q.mode === 'anagramme' ? `Le mot : <b>${esc(q.mot)}</b>. `
+      : q.mode === 'estimation' ? `La vraie valeur : <b>${esc(valeurTxt(q))}</b>. ` : '';
     Feedback.show({
       ok,
       title: ok ? OK_TITLES[Math.floor(Math.random() * OK_TITLES.length)] : g.lives <= 0 ? 'Plus de vies !' : 'Pas tout à fait…',
@@ -822,38 +1039,48 @@
     if (g.over) return;
     if (g.lives <= 0 || g.i >= g.qs.length - 1) { g.over = true; go(results); return; }
     g.i++;
-    renderQuestion();
+    if (g.mode === 'farot') renderMise(); else renderQuestion();
   }
 
   // ---------- résultats ----------
   function results() {
     const g = game;
-    const endless = g.mode === 'chrono' || g.mode === 'survie';
-    const failed = !endless && g.lives <= 0, perfect = !endless && g.correct === g.qs.length;
-    const score = endless ? g.correct : g.xp + Math.max(0, g.lives) * 15;
-    const recKey = g.mode === 'chrono' ? 'bestChrono' : g.mode === 'survie' ? 'bestSurvie' : 'bestScore';
+    const d = def(g.mode), endless = !!d.sansFin, farot = g.mode === 'farot';
+    const failed = farot ? g.pot <= 0 : !endless && g.lives <= 0;
+    const perfect = !endless && !farot && g.correct === g.qs.length;
+    // Au farotage, le score EST la cagnotte : c'est elle qu'on a fait grossir toute la partie.
+    const score = farot ? g.pot : endless ? g.correct : g.xp + Math.max(0, g.lives) * 15;
+    const recKey = d.rec;
     const record = score > (store[recKey] || 0) && score > 0;
     const xpBefore = store.totalXp;
     store.totalXp += g.xp; store.gamesPlayed++;
     if (record) store[recKey] = score;
     store.bestStreak = Math.max(store.bestStreak, g.bestStreak);
-    if (!endless && g.cat !== 'all') store.catStars[g.cat] = Math.max(store.catStars[g.cat] || 0, starsFor(g.correct));
+    if (!endless && !farot && g.cat !== 'all') store.catStars[g.cat] = Math.max(store.catStars[g.cat] || 0, starsFor(g.correct));
     if (g.mode === 'defi') store.daily = dayKey();
     markSeen(g.log.map((l) => l.q));
     touchDay();
-    g.chest = rollRarity(endless ? Math.min(1, g.correct / 15) : g.correct / g.qs.length, perfect);
+    g.chest = rollRarity(endless || farot ? Math.min(1, g.correct / 15) : g.correct / g.qs.length, perfect);
     save();
     const lvlE = endless ? (g.correct >= 15 ? 3 : g.correct >= 10 ? 2 : g.correct >= 5 ? 1 : 0) : -1;
-    const title = g.mode === 'chrono' ? ['Chrono fini', 'Rapide !', 'Très rapide !', 'Éclair !'][lvlE]
-      : g.mode === 'survie' ? ['Éliminé !', 'Survivant !', 'Coriace !', 'Invincible !'][lvlE]
+    // Chaque format a sa façon de dire bravo, dans sa propre langue.
+    const TITRES = {
+      chrono: ['Le courant a sauté', 'Sauvé avant la coupure', 'Rapide comme l’éclair', 'Tu n’as pas vu le noir'],
+      survie: ['Tu descends !', 'Bon passager', 'Habitué de la ligne', 'Chauffeur du gbaka'],
+      maquis: ['On ferme le maquis', 'Bonne soirée', 'Le maquis t’adore', 'Patron du maquis'],
+    };
+    const title = TITRES[g.mode] ? TITRES[g.mode][lvlE]
+      : farot ? (failed ? 'Poches vides…' : g.pot > POT_DEPART * 4 ? 'Grand farotage !' : g.pot > POT_DEPART ? 'Tu es sorti gagnant' : 'Soirée difficile')
       : failed ? 'Plus de vies…' : perfect ? 'Sans-faute !' : g.correct >= 7 ? 'Bravo !' : g.correct >= 4 ? 'Pas mal !' : 'Courage !';
-    const sub = g.mode === 'chrono' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} en 60 secondes`
-      : g.mode === 'survie' ? `Tu as tenu ${g.correct} question${g.correct > 1 ? 's' : ''}`
+    const sub = g.mode === 'chrono' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} avant la coupure`
+      : g.mode === 'survie' ? `Tu as tenu ${g.correct} arrêt${g.correct > 1 ? 's' : ''}`
+      : g.mode === 'maquis' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} avant de rentrer`
+      : farot ? (failed ? 'Tu as tout faroté, et tout perdu.' : `Tu repars avec ${nombre(g.pot)} points, partis de ${nombre(POT_DEPART)}.`)
       : failed ? 'Tu feras mieux la prochaine fois.' : perfect ? 'Tu connais la Côte d’Ivoire par cœur.' : g.correct >= 7 ? 'Belle partie, champion !' : 'Chaque partie t’apprend quelque chose.';
-    const em = endless ? ['1f62c', '1f60e', '1f973', '1f3c6'][lvlE] : failed ? '1f62c' : perfect ? '1f3c6' : g.correct >= 7 ? '1f973' : g.correct >= 4 ? '1f60e' : '1f4a1';
+    const em = endless ? ['1f62c', '1f60e', '1f973', '1f3c6'][lvlE] : farot ? (failed ? '1f62c' : '1f48e') : failed ? '1f62c' : perfect ? '1f3c6' : g.correct >= 7 ? '1f973' : g.correct >= 4 ? '1f60e' : '1f4a1';
     const tone = endless ? ['#F77F00', '#1CB0F6', '#58CC02', '#A560F0'][lvlE] : failed ? '#FF4B4B' : perfect ? '#A560F0' : g.correct >= 7 ? '#58CC02' : g.correct >= 4 ? '#1CB0F6' : '#F77F00';
     const pct = Math.round((g.correct / Math.max(1, g.done)) * 100);
-    const nStars = endless ? lvlE : starsFor(g.correct);
+    const nStars = endless ? lvlE : farot ? (g.pot >= POT_DEPART * 4 ? 3 : g.pot >= POT_DEPART * 2 ? 2 : g.pot > POT_DEPART ? 1 : 0) : starsFor(g.correct);
     const starSvg = (on, k) => `<i class="${on ? 'on' : ''}" style="--k:${k}">${Art.icons.star}</i>`;
     const dots = (endless ? g.log.map((l) => l.q) : g.qs).map((q, k) => {
       const l = g.log[k];
@@ -897,7 +1124,7 @@
       st.classList.add('pop'); Sfx.note(k * 2); Fx.buzz(15);
       const r = Fx.center(st); Fx.burst(r.x, r.y, { n: 14, speed: 300, size: 9, spread: Math.PI * 2, grav: 250, kind: 'star', colors: ['#FFC800', '#FFFFFF'] });
     }, 900 + k * 350));
-    if (record) later(() => Fx.achieve({ art: Emoji.html('1f3c6'), label: 'Nouveau record', title: score + (endless ? (g.mode === 'chrono' ? ' en 60 s' : ' questions') : ' points'), color: '#FFC800' }), 1900);
+    if (record) later(() => Fx.achieve({ art: Emoji.html('1f3c6'), label: 'Nouveau record', title: nombre(score) + (endless ? (g.mode === 'chrono' ? ' avant la coupure' : ' bonnes réponses') : ' points'), color: '#FFC800' }), 1900);
     document.querySelectorAll('.rz-chips b').forEach((b, k) => later(() => {
       const f = b.dataset.f;
       Fx.countUp(b, +b.dataset.v, { dur: 700, fmt: (n) => (f === '%' ? n + '%' : f + n) });
@@ -1110,7 +1337,12 @@
       const l = game && game.log[+t.dataset.k];
       if (!l) return;
       const q = l.q;
-      const rows = q.answers.map((a, k) => `<div class="rc-ans ${k === q.correct ? 'ok' : k === l.pick ? 'ko' : ''}"><span class="lt">${'ABCD'[k]}</span>${esc(a)}</div>`).join('');
+      // Pour une réponse composée ou estimée, il n'y a pas de tuiles à relire :
+      // on montre ce que le joueur a donné, puis ce qu'il fallait.
+      const rows = l.libre
+        ? `${l.saisie ? `<div class="rc-ans ${l.ok ? 'ok' : 'ko'}"><span class="lt">Toi</span>${esc(l.saisie)}</div>` : ''}
+           <div class="rc-ans ok"><span class="lt">Vrai</span>${esc(q.mode === 'estimation' ? valeurTxt(q) : q.answers[q.correct])}</div>`
+        : q.answers.map((a, k) => `<div class="rc-ans ${k === q.correct ? 'ok' : k === l.pick ? 'ko' : ''}"><span class="lt">${'ABCD'[k]}</span>${esc(a)}</div>`).join('');
       const tag = MODE_TAG[q.mode];
       dialog({ center: true, body: `<div class="recap"><span class="rtag" style="--rc:${l.ok ? 'var(--ok)' : 'var(--red)'}">Question ${+t.dataset.k + 1} · ${l.ok ? 'Bien joué' : l.late ? 'Temps écoulé' : 'Raté'}</span>
         <h3>${esc(q.q.replace(/_{2,}/, '…'))}</h3>${tag ? `<span class="rc-mode" style="--qc:${tag.color}">${esc(tag.label)}</span>` : ''}
@@ -1118,12 +1350,24 @@
     },
     quit: async () => {
       if (game) game.paused = true;
-      const stay = await dialog({ emoji: '1f97a', title: 'Tu pars déjà ?', text: 'Ta progression sera perdue.', row: true,
-        ok: { label: 'Continuer', cls: 'ok' }, cancel: { label: 'Quitter', cls: 'red', btn: true } });
-      if (stay === false) go(home);
-      else if (game) game.paused = false;
+      // Au maquis, personne ne t'oblige à rester : on sort, et la soirée est comptée.
+      const maquis = game && game.mode === 'maquis' && game.done > 0;
+      const stay = await dialog({ emoji: maquis ? '1f357' : '1f97a',
+        title: maquis ? 'Tu rentres ?' : 'Tu pars déjà ?',
+        text: maquis ? 'Ta soirée est comptée : tu gardes tes points.' : 'Ta progression sera perdue.', row: true,
+        ok: { label: maquis ? 'Rester encore' : 'Continuer', cls: 'ok' },
+        cancel: { label: maquis ? 'Rentrer' : 'Quitter', cls: 'red', btn: true } });
+      if (stay === false) {
+        if (maquis) { game.over = true; stopTimer(); go(results); }
+        else go(home);
+      } else if (game) game.paused = false;
     },
     answer,
+    mise,
+    anaLetter,
+    anaUndo,
+    anaOk,
+    estiOk,
     next,
     dayflame: () => {
       const { n, state } = dayState();
@@ -1194,7 +1438,7 @@
       store = { ...DEFAULT, sound: store.sound, theme: store.theme, badges: {}, catStars: {}, seen: {}, playedDays: [] }; save(); Sfx.lose(); go(home);
     },
   };
-  const QUIET = new Set(['stat', 'answer', 'chestTap', 'logo', 'sound', 'labCombo', 'labHurt', 'labHeal', 'labConfetti', 'labPerfect', 'labXp', 'badge', 'quit', 'labReset']);
+  const QUIET = new Set(['stat', 'answer', 'mise', 'anaLetter', 'anaUndo', 'anaOk', 'estiOk', 'chestTap', 'logo', 'sound', 'labCombo', 'labHurt', 'labHeal', 'labConfetti', 'labPerfect', 'labXp', 'badge', 'quit', 'labReset']);
 
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
@@ -1209,7 +1453,8 @@
     if (m) { if (e.key === 'Escape') m._close(); return; }
     if (screen === 'quiz' && game) {
       const k = '1234abcd'.indexOf(e.key.toLowerCase());
-      if (k >= 0 && !game.locked) { const b = document.querySelectorAll('#answers .ans')[k % 4]; if (b) answer(b); }
+      const tuiles = document.querySelectorAll('#answers .ans');
+      if (k >= 0 && !game.locked && tuiles.length) { const b = tuiles[k % tuiles.length]; if (b) answer(b); }
       else if ((e.key === 'Enter' || e.key === ' ') && document.querySelector('[data-act=next]')) { e.preventDefault(); next(); }
     }
   });

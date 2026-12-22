@@ -42,10 +42,10 @@ Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
 
 ## Contenu
 
-- 425 questions sur la Côte d'Ivoire, en 15 thèmes : rap & urbain, nouchi, Babi, histoire, géographie,
+- 504 questions sur la Côte d'Ivoire, en 15 thèmes : rap & urbain, nouchi, Babi, histoire, géographie,
   musique, cuisine, sport, traditions, vivre à Babi, peuples & langues, nature, économie, écrans & humour,
   arts & lettres. Le thème « Vivre à Babi » est pensé pour quelqu'un qui débarque dans le pays.
-- **Cinq types de question**, mélangés dans la même partie. Le type se déclare avec `mode` dans
+- **Huit types de question**, mélangés dans la même partie. Le type se déclare avec `mode` dans
   `js/data.js` ; sans `mode`, c'est un QCM.
 
   | `mode` | Ce que le joueur voit | Ce que la question porte |
@@ -55,10 +55,29 @@ Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
   | `cloze` | Phrase à trou, 3 réponses | `q` contenant `___`, `answers` (3), `correct` |
   | `truefalse` | Deux tuiles Vrai / Faux | `correct` : 0 = vrai, 1 = faux. Pas d'`answers` |
   | `plusmoins` | Un repère chiffré, une cible cachée, deux tuiles Plus / Moins | `ref` et `target` (`art`, `label`, `value`), `correct` : 0 = plus, 1 = moins |
+  | `emoji` | Une suite de dessins à décoder, 4 réponses | `suite` (2 à 4 `art`), `answers` (4), `correct` |
+  | `anagramme` | Des lettres à remettre dans l'ordre | `mot` en majuscules, 4 à 10 lettres. Pas d'`answers` |
+  | `estimation` | Un curseur entre deux bornes | `min`, `max`, `valeur`, `tol`, `pas`, `unite`. Pas d'`answers` |
 
   Les réponses de `quiz`, `intrus` et `cloze` sont mélangées à chaque partie ; celles de `truefalse`
   et `plusmoins` gardent leur ordre, qui fait partie de la question. Tout passe par `prepare()`
-  dans `js/app.js` : le score, le journal et le récapitulatif ne connaissent qu'`answers` et `correct`.
+  dans `js/app.js` : le score, le journal et le récapitulatif ne connaissent qu'`answers` et `correct`,
+  même quand le joueur a composé sa réponse lui-même.
+- **Six formats de partie**, décrits dans la table `MODES` de `js/app.js`. Chacun change les vies,
+  le temps, la jauge du bandeau et le record gardé ; les questions, elles, restent les mêmes.
+
+  | Format | Règle | Jauge | Record |
+  | --- | --- | --- | --- |
+  | Classique | 10 questions, 3 vies | Cœurs | `bestScore` |
+  | Défi du jour | Un thème imposé, XP ×2 la première fois | Cœurs | `bestScore` |
+  | Le Délestage | 60 secondes en tout, puis le courant saute | Horloge | `bestChrono` |
+  | Le Gbaka | Une seule erreur et tu descends, 10 s par question | Cœurs | `bestSurvie` |
+  | Le Maquis | Sans fin, 20 s par question, on rentre quand on veut | Compteur | `bestMaquis` |
+  | Le Farotage | 500 points en poche, on mise avant chaque question | Cagnotte | `bestFarot` |
+
+  Au Farotage, on choisit un quart, la moitié ou tout : une bonne réponse ajoute la mise, une mauvaise
+  l'emporte, et la partie s'arrête les poches vides. Au Maquis, la croix ne fait pas perdre la partie :
+  elle la termine et compte les points.
 - **On ne rejoue pas ce qu'on vient de voir.** Les questions déjà posées sont retenues dans
   `store.seen`, et un vivier n'est rouvert que lorsqu'il n'a plus de quoi remplir une partie
   entière. L'identifiant est calculé sur le texte de la question, pas sur sa position : on peut
@@ -66,7 +85,7 @@ Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
 - **La série du jour**, sur l'accueil : elle compte les jours joués d'affilée, montre la semaine
   écoulée et prévient quand la série est en jeu. Elle réutilise la flamme à paliers, donc 3 jours
   l'allument, puis 5, 7 et 10 la font changer de couleur.
-- 3 vies, XP, série, niveaux, record local, étoiles par thème (1 à 3 selon le score).
+- 3 vies, XP, série, niveaux, un record par format, étoiles par thème (1 à 3 selon le score).
 - La flamme de série évolue par paliers : éteinte en dessous de 3 bonnes réponses d'affilée, puis
   Braise (orange) à 3, Brasier (rose) à 5, Fournaise (violet) à 7 et Plasma (bleu) à 10. Chaque palier
   déclenche une onde de choc et un changement de couleur, et le compteur à côté suit la même couleur.
@@ -91,7 +110,7 @@ Les questions sont dans `js/data.js`. Dans chaque question, `correct` est l'inde
 | `js/feedback.js` | Panneau Correct / Raté et annonces (combo, Power mode, niveau) |
 | `js/audio.js` | Sons (Web Audio) |
 | `js/fx.js` | Confettis, éclair, flash, XP volant, bandeaux, compteurs |
-| `js/app.js` | Écrans, règles du jeu, sauvegarde, labo |
+| `js/app.js` | Écrans, formats de partie, règles du jeu, sauvegarde, labo |
 
 ## Crédits
 

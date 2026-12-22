@@ -31,7 +31,9 @@ const Emoji = (() => {
         animationData: JSON.parse(txt), rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
       });
       el._anim = anim;
-      if (isStatic) anim.addEventListener('DOMLoaded', () => anim.goToAndStop(Math.floor(anim.totalFrames * 0.3), true));
+      // data-static="0.08" fige sur une image choisie : certaines animations sortent du cadre
+      if (isStatic) { const at = +el.dataset.static || 0.3;
+        anim.addEventListener('DOMLoaded', () => anim.goToAndStop(Math.floor(anim.totalFrames * at), true)); }
       if (io) io.observe(el); else if (!isStatic) anim.play();
     }).catch(() => {
       if (!el.isConnected || el._anim) return;
@@ -41,7 +43,7 @@ const Emoji = (() => {
   }
 
   return {
-    html: (code, opts = {}) => `<div class="lot${opts.cls ? ' ' + opts.cls : ''}" data-emoji="${code}"${opts.static ? ' data-static' : ''}></div>`,
+    html: (code, opts = {}) => `<div class="lot${opts.cls ? ' ' + opts.cls : ''}" data-emoji="${code}"${opts.static ? ' data-static="' + (typeof opts.static === 'number' ? opts.static : '') + '"' : ''}></div>`,
     scan(root) { root.querySelectorAll('.lot[data-emoji]:not([data-m])').forEach((el) => { el.dataset.m = '1'; mount(el); }); },
     cleanup(root) {
       root.querySelectorAll('.lot[data-m]').forEach((el) => {
