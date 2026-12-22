@@ -1,5 +1,5 @@
 /* Généré par tools/build-sw.mjs : ne pas modifier à la main. */
-const CACHE = 'akwaba-77b4262732';
+const CACHE = 'akwaba-afa14e2094';
 const FILES = [
   './',
   'css/style.css',
@@ -40,6 +40,7 @@ const FILES = [
   'emoji/1f4da.json',
   'emoji/1f4e6.json',
   'emoji/1f4fa.json',
+  'emoji/1f514.json',
   'emoji/1f525.json',
   'emoji/1f5e3.json',
   'emoji/1f60e.json',
@@ -59,6 +60,7 @@ const FILES = [
   'emoji/23f3.json',
   'emoji/26a1.json',
   'emoji/26bd.json',
+  'emoji/2728.json',
   'emoji/2744.json',
   'emoji/2b50.json',
   'fonts/LilitaOne.woff2',
@@ -75,6 +77,7 @@ const FILES = [
   'js/feedback.js',
   'js/flame.js',
   'js/fx.js',
+  'js/news.js',
   'js/vendor/lottie_light.min.js',
   'manifest.webmanifest',
   'snd/bong_001.mp3',

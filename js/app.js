@@ -5,7 +5,8 @@
   // ---------- sauvegarde ----------
   const KEY = 'akwaba-quiz/v1';
   const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null,
-    dayStreak: 0, bestDayStreak: 0, lastDay: '', lang: '' };
+    dayStreak: 0, bestDayStreak: 0, lastDay: '', lang: '',
+    notifs: [], newsSeen: '', sysNotif: false };
   let store = load();
   function load() {
     try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { ...DEFAULT }; }
@@ -153,10 +154,114 @@
     document.querySelectorAll('.modal,.banner,.kflash,.kpop,.kcombo').forEach((n) => { Emoji.cleanup(n); n.remove(); });
     document.body.classList.remove('power-mode');
   }
+  // `calme` : on refait l'écran sans le rejouer. Changer de langue ne doit pas
+  // ressembler à un rechargement — ni remonter en haut, ni refaire l'animation d'entrée.
+  let calme = false;
   function mount(html, name) {
-    teardown(); screen = name; app.innerHTML = html; scan(app); app.scrollTop = 0;
-    syncNav(); syncStuck();
+    teardown(); screen = name; app.innerHTML = html; scan(app);
+    if (calme) app.querySelector('.screen')?.classList.add('calme');
+    else app.scrollTop = 0;
+    syncNav(); syncStuck(); majCloche();
   }
+
+  // ---------- notifications ----------
+  // Un seul endroit pour trois besoins : dire ce qui a changé à chaque mise à jour,
+  // garder une trace des réussites, et rappeler une série en danger. Chaque entrée
+  // porte ses deux langues, comme les questions : changer de langue ne la casse pas.
+  const NOTIF_MAX = 40;
+  const txtOf = (n) => (lang === 'en' && n.en ? n.en : n.fr);
+  const nonLus = () => (store.notifs || []).filter((n) => !n.lu).length;
+
+  function notify(n) {
+    store.notifs = store.notifs || [];
+    // `id` rend l'ajout idempotent : relancer l'application ne réempile pas la même notification.
+    if (n.id && store.notifs.some((x) => x.id === n.id)) return false;
+    store.notifs.unshift({ ...n, id: n.id || n.kind + ':' + Date.now(), at: Date.now(), lu: 0 });
+    if (store.notifs.length > NOTIF_MAX) store.notifs.length = NOTIF_MAX;
+    save(); majCloche();
+    const t = txtOf(n);
+    if (n.sys !== false) pousserSys(t.t, t.b || (t.l || []).join(' · '));
+    return true;
+  }
+
+  function majCloche() {
+    const k = nonLus();
+    document.querySelectorAll('.bell').forEach((b) => {
+      b.classList.toggle('has', k > 0);
+      b.setAttribute('data-n', k > 9 ? '9+' : String(k));
+    });
+  }
+
+  function ilYA(ts) {
+    const sec = Math.max(0, (Date.now() - ts) / 1000);
+    if (sec < 90) return L('à l’instant', 'just now');
+    const mn = Math.round(sec / 60);
+    if (mn < 60) return L('il y a ' + mn + ' min', mn + ' min ago');
+    const h = Math.round(mn / 60);
+    if (h < 24) return L('il y a ' + h + ' h', h + ' h ago');
+    const j = Math.round(h / 24);
+    return L('il y a ' + j + ' jour' + (j > 1 ? 's' : ''), j + ' day' + (j > 1 ? 's' : '') + ' ago');
+  }
+
+  // Notifications du système : seulement si l'utilisateur les a demandées. Sans serveur
+  // de push, elles partent quand l'application tourne — c'est la limite, elle est assumée.
+  const sysPret = () => 'Notification' in window && Notification.permission === 'granted';
+  async function demanderSys() {
+    if (!('Notification' in window)) return false;
+    if (Notification.permission === 'granted') return true;
+    if (Notification.permission === 'denied') return false;
+    try { return (await Notification.requestPermission()) === 'granted'; } catch (e) { return false; }
+  }
+  function pousserSys(titre, corps) {
+    if (!store.sysNotif || !sysPret() || document.visibilityState === 'visible') return;
+    try {
+      navigator.serviceWorker.ready.then((r) => r.showNotification(titre, {
+        body: corps, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+        tag: 'akwaba', renotify: true, lang,
+      })).catch(() => {});
+    } catch (e) { /* notifications indisponibles sur cet appareil */ }
+  }
+
+  // Le panneau : la liste, la plus récente en haut. Tout passe en « lu » à l'ouverture,
+  // après un instant, pour qu'on voie d'abord ce qui était neuf.
+  function panneauNotifs() {
+    const list = store.notifs || [];
+    const corps = list.length ? list.map((n, i) => {
+      const t = txtOf(n);
+      const items = (t.l || []).map((x) => `<li>${esc(x)}</li>`).join('');
+      return `<article class="nrow ${n.lu ? '' : 'neuf'}" style="--nc:${n.color || '#F77F00'};--i:${i}">
+        <span class="nic">${n.emoji ? Emoji.html(n.emoji) : ''}</span>
+        <span class="ntx">
+          <b>${esc(t.t)}</b>
+          ${t.b ? `<span>${esc(t.b)}</span>` : ''}
+          ${items ? `<ul class="nlist">${items}</ul>` : ''}
+          <i>${ilYA(n.at)}</i>
+        </span></article>`;
+    }).join('') : `<p class="nvide">${L('Rien de neuf pour l’instant. Joue, gagne des badges : ça se remplira.', 'Nothing new yet. Play, win badges, and this will fill up.')}</p>`;
+
+    const m = document.createElement('div');
+    m.className = 'modal nsheet';
+    m.innerHTML = `<div class="dialog npanel" role="dialog" aria-modal="true" aria-label="${L('Notifications', 'Notifications')}">
+      <span class="grab"></span>
+      <div class="nhead"><h3>${L('Notifications', 'Notifications')}</h3>
+        ${list.length ? `<button class="text-btn nclear" data-r="clear">${L('Tout effacer', 'Clear all')}</button>` : ''}</div>
+      <div class="nlistwrap">${corps}</div>
+      <div class="btns"><button class="btn ghost" data-r="close">${L('Fermer', 'Close')}</button></div>
+    </div>`;
+    document.body.appendChild(m); scan(m);
+    const close = () => { m.classList.add('out'); Sfx.soft(); setTimeout(() => { Emoji.cleanup(m); m.remove(); }, 200); };
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-r]');
+      if (b && b.dataset.r === 'clear') { store.notifs = []; save(); majCloche(); close(); return; }
+      if (b || e.target === m) close();
+    });
+    m._close = close;
+    Sfx.pop();
+    later(() => { (store.notifs || []).forEach((n) => { n.lu = 1; }); save(); majCloche();
+      m.querySelectorAll('.nrow.neuf').forEach((r) => r.classList.remove('neuf')); }, 1400);
+  }
+
+  const bellHtml = () => `<button class="bell ${nonLus() ? 'has' : ''}" data-n="${nonLus() > 9 ? '9+' : nonLus()}" data-act="notifs" aria-label="${L('Notifications', 'Notifications')}">${Art.icons.bell}</button>`;
 
   // ---------- barre de navigation flottante ----------
   const TABS = () => [['home', L('Accueil', 'Home'), 'tHome', 'home'], ['cats', L('Thèmes', 'Topics'), 'tGrid', 'play'],
@@ -406,6 +511,7 @@
           <button class="hchip fire ${store.bestStreak ? 'lit' : ''}" data-act="profile" aria-label="${L('Ta meilleure série', 'Your best streak')}"><span class="fslot"></span><b>${store.bestStreak}</b></button>
           <button class="hchip gem" data-act="profile" aria-label="${L('Ton XP', 'Your XP')}">${Emoji.html('1f48e')}<b>${store.totalXp}</b></button>
           <span class="grow"></span>
+          ${bellHtml()}
           <button class="hchip lvl" data-act="profile" aria-label="${L('Ton niveau', 'Your level')}"><b>${L('Niv.', 'Lvl')} ${lv.level}</b></button>
         </header>
         <article class="hcard card" style="--i:1">
@@ -454,6 +560,16 @@
   }
 
   // ---------- profil ----------
+  // La tuile « meilleure série » : flamme vivante, teinte du palier atteint.
+  function flameTile(n, i) {
+    const t = Flame.tierFor(n);
+    const c = t >= 0 ? Flame.TIERS[t].ink : '#FF7A1A';
+    const pal = t >= 0 ? `<span class="pal">${L(Flame.TIERS[t].name, Flame.TIERS[t].en)}</span>` : '';
+    return `<button class="pstat fire" data-act="dayflame" style="--i:${i};--pc:${c}">
+      <span class="ic"><span class="fslot"></span></span><b>${n}</b>
+      <span class="lb">${L('Meilleure série', 'Best streak')}</span>${pal}</button>`;
+  }
+
   function profile() {
     const owned = BADGES.filter((b) => store.badges[b.id]).length;
     const lv = levelInfo(store.totalXp);
@@ -484,7 +600,7 @@
           <button class="icon-btn" data-act="langToggle" aria-label="${L('Changer de langue', 'Change language')}"><span class="lang-sw">${lang.toUpperCase()}</span></button></div>
         ${levelBar(store.totalXp, 'profLvl')}
         <div class="pgrid">
-          ${tile('stat" data-k="streak', '1f525', store.bestStreak, L('Meilleure série', 'Best streak'), 2, '#FF7A1A')}
+          ${flameTile(store.bestStreak, 2)}
           ${tile('stat" data-k="record', '1f3c6', nombre(store.bestScore), L('Record', 'Best score'), 3, '#FFB800')}
           ${tile('stat" data-k="stars', '2b50', totalStars(), plur(totalStars(), 'Étoile', 'Étoiles', 'Star', 'Stars'), 4, '#FFD60A')}
           ${tile('collection', '1f947', owned, plur(owned, 'Badge', 'Badges', 'Badge', 'Badges'), 5, '#1CB0F6')}
@@ -501,11 +617,11 @@
           <h3 class="ph">${L('Ta progression', 'Your progress')}</h3>
           <div class="pprog">
             <div class="pp-line"><span class="grow">${L('Questions déjà vues', 'Questions already seen')}</span><b>${nombre(vues)} / ${nombre(QUESTIONS.length)}</b></div>
-            <div class="pp-track"><i style="width:${Math.min(100, pctVues)}%;--pc:#1CB0F6"></i></div>
+            <div class="pp-track"><i style="width:${Math.min(100, pctVues)}%;--pc:#1CB0F6"><span></span></i></div>
             <div class="pp-line"><span class="grow">${L('Thèmes à 3 étoiles', 'Topics at 3 stars')}</span><b>${parfaits} / ${CATEGORIES.length}</b></div>
-            <div class="pp-track"><i style="width:${Math.round((parfaits / CATEGORIES.length) * 100)}%;--pc:#FFD60A"></i></div>
+            <div class="pp-track"><i style="width:${Math.round((parfaits / CATEGORIES.length) * 100)}%;--pc:#FFD60A"><span></span></i></div>
             <div class="pp-line"><span class="grow">${L('Badges collectionnés', 'Badges collected')}</span><b>${owned} / ${BADGES.length}</b></div>
-            <div class="pp-track"><i style="width:${Math.round((owned / BADGES.length) * 100)}%;--pc:#A855F7"></i></div>
+            <div class="pp-track"><i style="width:${Math.round((owned / BADGES.length) * 100)}%;--pc:#A855F7"><span></span></i></div>
           </div>
         </div>
 
@@ -518,6 +634,7 @@
             </span></div>
           <button class="srow" data-act="theme"><span class="si">${Art.icons.moon}</span><span class="grow">${L('Mode sombre', 'Dark mode')}</span><span class="tog ${dark ? 'on' : ''}"><i></i></span></button>
           <button class="srow" data-act="sound"><span class="si">${Art.icons.soundOn}</span><span class="grow">${L('Effets sonores', 'Sound effects')}</span><span class="tog ${store.sound ? 'on' : ''}"><i></i></span></button>
+          <button class="srow" data-act="sysNotif"><span class="si">${Art.icons.bell}</span><span class="grow">${L('Notifications', 'Notifications')}</span><span class="tog ${store.sysNotif && sysPret() ? 'on' : ''}"><i></i></span></button>
         </div>
 
         <div class="settings card" style="--i:11">
@@ -526,9 +643,16 @@
           <button class="srow danger" data-act="labReset"><span class="si">${Art.icons.trash}</span><span class="grow">${L('Tout effacer', 'Erase everything')}</span><span class="chev">${Art.icons.next}</span></button>
         </div>
 
-        <p class="mut pfoot" style="--i:12">${L('Akwaba Quiz · 100 % Côte d’Ivoire', 'Akwaba Quiz · 100% Côte d’Ivoire')}<br><span id="build" class="build">—</span></p>
+        <p class="mut pfoot" style="--i:12"><span id="build" class="build">—</span></p>
       </section>`, 'profile');
     montrerBuild();
+    // La tuile de série porte une vraie flamme, à la couleur de son palier :
+    // une image fixe dirait toujours « orange », quelle que soit la série atteinte.
+    const fslot = app.querySelector('.pstat.fire .fslot');
+    if (fslot) {
+      const pf = Flame.create(fslot, { h: 42 });
+      if (store.bestStreak >= Flame.FIRST_TIER) later(() => pf.setStreak(store.bestStreak), 420);
+    }
   }
 
   // ---------- thèmes ----------
@@ -1421,11 +1545,14 @@
 
   function changeLang(v) {
     if (v === lang) return;
+    const y = app.scrollTop;
     lang = v; store.lang = v; save(); applyLang();
     navEl.innerHTML = navHtml(); pillAt = null; scan(navEl);
     const ecran = screen;
     const refaire = { home, cats: categories, collection, profile, lab }[ecran];
-    if (refaire) refaire(); else home();
+    calme = true;
+    try { if (refaire) refaire(); else home(); } finally { calme = false; }
+    app.scrollTop = y; syncStuck();
     Sfx.pop();
   }
 
@@ -1529,6 +1656,22 @@
     setTheme: (t) => { store.theme = t.dataset.v || null; save(); applyTheme(); },
     // Changer de langue retrace l'écran courant et la barre du bas : tout est en mémoire,
     // rien à recharger. La langue choisie est gardée, elle ne suit plus le téléphone.
+    notifs: () => { panneauNotifs(); },
+    recharger: () => { location.reload(); },
+    sysNotif: async (t) => {
+      if (store.sysNotif) { store.sysNotif = false; save(); t.querySelector('.tog').classList.remove('on'); Sfx.soft(); return; }
+      const ok = await demanderSys();
+      store.sysNotif = ok; save();
+      t.querySelector('.tog').classList.toggle('on', ok);
+      if (ok) { Sfx.pop(); pousserSys(L('Notifications activées', 'Notifications on'), L('Akwaba Quiz te préviendra.', 'Akwaba Quiz will keep you posted.')); }
+      else {
+        Sfx.soft();
+        dialog({ center: true, emoji: '1f514', title: L('Notifications refusées', 'Notifications blocked'),
+          text: L('Ton navigateur les bloque pour ce site. Autorise-les dans ses réglages, puis réessaie.',
+                  'Your browser blocks them for this site. Allow them in its settings, then try again.'),
+          ok: { label: L('Compris', 'Got it'), cls: 'ok' } });
+      }
+    },
     setLang: (t) => { changeLang(t.dataset.v); },
     langToggle: () => { changeLang(lang === 'fr' ? 'en' : 'fr'); },
     logo: () => {
@@ -1603,8 +1746,6 @@
     sp.innerHTML = `${logoHtml('on-o')}<div class="sp-dots"><i></i><i></i><i></i></div>`;
     Emoji.scan(sp);
     document.body.appendChild(sp);
-    const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.content = '#F77F00';
     let done = false;
     const end = () => {
       if (done) return; done = true;
@@ -1614,8 +1755,66 @@
     sp.addEventListener('click', end);
     setTimeout(end, 1700);
   }
+  // ---------- ce qui déclenche une notification au lancement ----------
+  function notifsDuLancement() {
+    // Quoi de neuf : la seule façon de savoir qu'une mise à jour est bien arrivée.
+    const n0 = typeof NEWS !== 'undefined' && NEWS[0];
+    if (n0) {
+      if (!store.newsSeen) store.newsSeen = n0.v; // première installation : pas de journal à rattraper
+      else if (store.newsSeen !== n0.v) {
+        notify({ id: 'news:' + n0.v, kind: 'news', emoji: '2728', color: '#A855F7',
+          fr: { t: n0.fr.t, l: n0.fr.l }, en: { t: n0.en.t, l: n0.en.l } });
+        store.newsSeen = n0.v;
+      }
+      save();
+    }
+    // Défi du jour disponible.
+    if (store.daily !== dayKey()) {
+      const c = dailyCat();
+      notify({ id: 'defi:' + dayKey(), kind: 'defi', emoji: '1f381', color: '#F77F00', act: 'defi',
+        fr: { t: 'Le défi du jour t’attend', b: 'Thème du jour : ' + c.name + ' · XP doublés.' },
+        en: { t: 'Today’s challenge is waiting', b: 'Today’s topic: ' + (c.en ? c.en.name : c.name) + ' · double XP.' } });
+    }
+    // Série en danger : jouée hier, pas encore aujourd'hui.
+    const d = dayState();
+    if (d.state === 'risk' && d.n >= 2) {
+      notify({ id: 'risk:' + dayKey(), kind: 'risk', emoji: '1f525', color: '#FF4B4B', act: 'play',
+        fr: { t: 'Ta série de ' + d.n + ' jours est en danger', b: 'Une partie aujourd’hui et elle tient.' },
+        en: { t: 'Your ' + d.n + '-day streak is at risk', b: 'One game today keeps it alive.' } });
+    }
+    majCloche();
+  }
+
+  // Une mise à jour installée pendant qu'on joue ne doit pas passer inaperçue :
+  // sans ce bandeau, l'application semble ne pas avoir changé jusqu'au prochain rechargement.
+  function banniereMaj() {
+    if (document.querySelector('.maj')) return;
+    const el = document.createElement('div');
+    el.className = 'maj';
+    el.innerHTML = `<span class="maj-ic">${Emoji.html('2728')}</span>
+      <span class="maj-tx"><b>${L('Nouvelle version prête', 'New version ready')}</b>
+        <span>${L('Recharge pour la voir.', 'Reload to see it.')}</span></span>
+      <button class="btn small ok" data-act="recharger">${L('Recharger', 'Reload')}</button>`;
+    document.body.appendChild(el); scan(el);
+    requestAnimationFrame(() => el.classList.add('on'));
+  }
+
   splash();
+  notifsDuLancement();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {}));
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+        r.update();
+        r.addEventListener('updatefound', () => {
+          const sw = r.installing;
+          if (!sw || !navigator.serviceWorker.controller) return; // première installation : rien à annoncer
+          sw.addEventListener('statechange', () => { if (sw.state === 'installed') banniereMaj(); });
+        });
+      }).catch(() => {});
+      // L'onglet revient au premier plan : on vérifie s'il existe une version plus récente.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+      });
+    });
   }
 })();

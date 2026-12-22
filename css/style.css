@@ -622,7 +622,11 @@ svg{display:block}
 .pstat .ic .lot{width:52px;height:52px}
 .pstat b{position:relative;font-family:var(--title);font-weight:400;font-size:32px;line-height:1}
 .pstat .lb{position:relative;font-size:13px;font-weight:900;color:var(--mut)}
-.settings{padding:6px}
+/* Le titre de la carte s'aligne sur le texte des lignes, pas sur le bord :
+   avec 6 px de marge il se collait dans le coin et la carte semblait cassée. */
+.settings{padding:6px 6px 8px;display:flex;flex-direction:column}
+.settings>.ph{padding:12px 12px 8px}
+.settings .pnote{padding:0 12px}
 .srow{width:100%;display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:14px;font-weight:900;text-align:left}
 .srow .grow{flex:1}
 .srow+.srow{position:relative}
@@ -725,9 +729,15 @@ svg{display:block}
 .home-hero .logo.on-o .w2{color:var(--g);box-shadow:0 5px 0 rgba(0,0,0,.18)}
 
 /* ---------- pastille d'onglet qui glisse ---------- */
+/* La pastille se peint AU-DESSUS du fond de la barre, les onglets au-dessus d'elle.
+   En z-index négatif, certains Android la glissaient sous le fond de la barre :
+   texte blanc sur fond clair, l'onglet actif devenait illisible. */
 .tabbar{isolation:isolate}
-.tab-pill{position:absolute;top:7px;bottom:7px;left:7px;width:0;border-radius:19px;background:var(--o);box-shadow:0 4px 0 var(--o-d);z-index:-1;transition:none}
-.tab{position:relative;background:none!important}
+.tab-pill{position:absolute;top:7px;bottom:7px;left:7px;width:0;border-radius:19px;background:var(--o);box-shadow:0 4px 0 var(--o-d);z-index:0;transition:none}
+.tab{position:relative;z-index:1;background:none!important}
+/* filet de sécurité : si la pastille ne se peignait toujours pas, l'onglet actif
+   reste lisible par lui-même au lieu d'écrire en blanc sur blanc */
+.tab.active{text-shadow:0 1px 2px rgba(0,0,0,.22)}
 .tab.active .ti{animation:tabHop .5s var(--pop)}
 @keyframes tabHop{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1.08)}}
 
@@ -1102,8 +1112,13 @@ svg{display:block}
 .pprog{display:flex;flex-direction:column;gap:7px}
 .pp-line{display:flex;align-items:baseline;gap:8px;font-size:13.5px;font-weight:800;color:var(--mut)}
 .pp-line b{font-family:var(--title);font-weight:400;font-size:16px;color:var(--ink)}
-.pp-track{height:9px;border-radius:999px;background:var(--soft);overflow:hidden;margin-bottom:4px}
-.pp-track i{display:block;height:100%;border-radius:999px;background:var(--pc);
+/* Les jauges coulent : le remplissage porte deux lobes qui tournent lentement,
+   si bien que sa surface ondule au lieu de rester un rectangle posé là.
+   Les lobes dépassent largement de la barre — seule leur ligne de crête se voit. */
+.pp-track{position:relative;height:14px;border-radius:999px;background:var(--soft);overflow:hidden;margin-bottom:6px;
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.08)}
+.pp-track i{position:relative;display:block;height:100%;min-width:14px;border-radius:999px;overflow:hidden;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--pc) 62%,#fff),var(--pc) 72%,color-mix(in srgb,var(--pc) 82%,#000));
   animation:ppGrow .9s cubic-bezier(.3,1,.4,1) both;animation-delay:.25s}
 @keyframes ppGrow{from{width:0 !important}}
 /* le sélecteur de langue */
@@ -1116,5 +1131,86 @@ svg{display:block}
 .srow.danger{color:var(--red)}
 .srow.danger .si{color:var(--red)}
 .srow .chev{width:20px;height:20px;color:var(--mut)}
-.pnote{font-size:12.5px;line-height:1.35;margin:-2px 0 2px}
+.pnote{font-size:12.5px;line-height:1.35;margin:-4px 0 4px}
+.srow .chev{margin-left:auto;opacity:.5}
+.srow .chev svg{width:20px;height:20px}
 .screen-profile{gap:14px}
+
+
+/* ================= Jauges liquides ================= */
+/* Deux lobes très larges tournent dans le remplissage : leur bord supérieur passe
+   et repasse sous la surface, ce qui donne le clapot. Rien n'est dessiné à la main. */
+.pp-track i::before,.pp-track i::after{content:'';position:absolute;left:-60%;width:220%;height:420%;top:-150%;
+  border-radius:43% 57% 46% 54%/38% 42% 58% 62%;pointer-events:none}
+.pp-track i::before{background:rgba(255,255,255,.34);animation:liquide 6.5s linear infinite}
+.pp-track i::after{background:rgba(255,255,255,.18);animation:liquide 9.5s linear infinite reverse;top:-140%}
+@keyframes liquide{to{transform:rotate(360deg)}}
+/* le ménisque : une lèvre claire au bout du liquide, là où il s'arrête */
+.pp-track i>span{position:absolute;top:0;right:0;width:7px;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.75));animation:menisque 2.6s ease-in-out infinite}
+@keyframes menisque{0%,100%{opacity:.5}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .pp-track i::before,.pp-track i::after,.pp-track i>span{animation:none}}
+
+/* ================= Tuile de série : la flamme et son palier ================= */
+.pstat.fire .ic .fslot{display:block;width:52px;height:52px}
+.pstat .pal{position:relative;margin-top:4px;padding:2px 9px 3px;border-radius:999px;font-size:10.5px;font-weight:900;
+  letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--pc)}
+
+/* ================= Cloche et notifications ================= */
+.bell{position:relative;width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:14px;
+  background:var(--card);box-shadow:0 3px 0 var(--edge);color:var(--mut);transition:transform .08s,box-shadow .08s,color .2s}
+.bell svg{width:21px;height:21px}
+.bell:active{transform:translateY(3px);box-shadow:none}
+.bell.has{color:var(--o)}
+.bell.has::after{content:attr(data-n);position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;
+  display:grid;place-items:center;border-radius:999px;background:var(--red);color:#fff;
+  font-family:var(--title);font-weight:400;font-size:11px;line-height:1;border:2px solid var(--bg)}
+.bell.has svg{animation:cloche 2.6s ease-in-out infinite}
+@keyframes cloche{0%,86%,100%{transform:rotate(0)}89%{transform:rotate(-13deg)}93%{transform:rotate(11deg)}96%{transform:rotate(-6deg)}}
+@media (prefers-reduced-motion:reduce){.bell.has svg{animation:none}}
+
+.npanel{max-height:82vh;display:flex;flex-direction:column;gap:10px}
+.nhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.nhead h3{font-family:var(--title);font-weight:400;font-size:25px;line-height:1}
+.nclear{font-size:13px;font-weight:900;color:var(--mut)}
+.nlistwrap{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+  margin:0 -4px;padding:2px 4px;scrollbar-width:none}
+.nlistwrap::-webkit-scrollbar{width:0}
+.nrow{position:relative;display:flex;gap:11px;padding:12px 13px;border-radius:17px;background:var(--soft);text-align:left;
+  animation:rise .4s var(--spring) both;animation-delay:calc(var(--i,0) * 45ms)}
+.nrow.neuf{background:color-mix(in srgb,var(--nc) 13%,var(--card));box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--nc) 40%,transparent)}
+.nrow.neuf::after{content:'';position:absolute;top:13px;right:13px;width:8px;height:8px;border-radius:50%;background:var(--nc)}
+.nic{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:13px;overflow:hidden;
+  background:color-mix(in srgb,var(--nc) 20%,var(--card))}
+/* `.dialog .lot` impose 86 px aux emojis des boîtes de dialogue : il faut une règle
+   plus précise, sinon l'emoji déborde de sa pastille et passe par-dessus le texte. */
+.npanel .nic .lot{width:26px;height:26px}
+.maj .maj-ic .lot{width:34px;height:34px}
+.ntx{display:flex;flex-direction:column;gap:3px;min-width:0;padding-right:12px}
+.ntx b{font-size:15px;font-weight:900;line-height:1.25}
+.ntx>span{font-size:13.5px;font-weight:700;color:var(--mut);line-height:1.35}
+.ntx i{font-style:normal;font-size:11.5px;font-weight:800;color:var(--mut);opacity:.75}
+.nlist{margin:2px 0 1px;padding-left:16px;display:flex;flex-direction:column;gap:3px}
+.nlist li{font-size:13.5px;font-weight:700;color:var(--mut);line-height:1.35}
+.nlist li::marker{color:var(--nc)}
+.nvide{padding:26px 10px;text-align:center;font-size:14px;font-weight:800;color:var(--mut);line-height:1.4}
+
+/* ================= Bandeau « nouvelle version » ================= */
+/* Une mise à jour qui arrive pendant la partie doit s'annoncer : sans ce bandeau,
+   l'application paraît ne pas avoir changé jusqu'au prochain rechargement. */
+.maj{position:fixed;z-index:80;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 84px);
+  width:min(calc(100% - 28px),440px);display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:20px;
+  background:var(--card);box-shadow:0 5px 0 var(--edge),0 14px 34px rgba(0,0,0,.18);
+  transform:translate(-50%,calc(100% + 30px));opacity:0;transition:transform .5s var(--spring),opacity .3s}
+.maj.on{transform:translate(-50%,0);opacity:1}
+.maj-ic{width:34px;height:34px;flex:none}
+.maj-ic>*{width:34px;height:34px}
+.maj-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.maj-tx b{font-size:14.5px;font-weight:900;line-height:1.2}
+.maj-tx span{font-size:12.5px;font-weight:700;color:var(--mut)}
+.maj .btn{min-height:40px;flex:none}
+
+/* ================= Écran refait sans être rejoué ================= */
+/* Changer de langue refait l'écran : il ne doit pas se rejouer comme une arrivée. */
+.screen.calme>*{animation:none!important}
