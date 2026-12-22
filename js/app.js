@@ -837,7 +837,7 @@
       const cells = list.map((b, i) => {
         const n = store.badges[b.id] || 0, k = si * 4 + i;
         if (!n) return `<button class="badge locked" data-act="mystery" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
-          <div class="art sil">${Art.render(b.art)}</div><div class="nm">???</div></button>`;
+          <div class="art myst">${Art.mystery}</div><div class="nm">???</div></button>`;
         return `<button class="badge got ${r}" data-act="badge" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
           ${n > 1 ? `<span class="cnt">x${n}</span>` : ''}<div class="art">${Art.render(b.art)}</div><div class="nm">${esc(b.name)}</div></button>`;
       }).join('');
@@ -956,7 +956,7 @@
     mystery: (t) => {
       const b = BADGES.find((x) => x.id === t.dataset.id), r = RARITY[b.rarity];
       Sfx.soft();
-      dialog({ center: true, body: `<div class="mystery" style="--rc:${RAR[b.rarity]}"><div class="art sil">${Art.render(b.art)}</div><span class="rtag" style="--rc:${RAR[b.rarity]}">${r.label}</span></div>`,
+      dialog({ center: true, body: `<div class="mystery" style="--rc:${RAR[b.rarity]}"><div class="art myst">${Art.mystery}</div><span class="rtag" style="--rc:${RAR[b.rarity]}">${r.label}</span></div>`,
         title: 'Badge mystère', text: b.rarity === 'common' ? 'Il se cache dans n’importe quel coffre.' : 'Il se cache dans un coffre ' + r.label.toLowerCase() + '. Vise un sans-faute !',
         ok: { label: 'Jouer pour le gagner', cls: '' }, cancel: { label: 'Plus tard', cls: 'mut' } }).then((go2) => { if (go2) go(categories); });
     },

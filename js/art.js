@@ -229,5 +229,16 @@ const Art = (() => {
     <circle cx="70" cy="68" r="3.5" fill="#8A5A00"/><rect x="68.5" y="69" width="3" height="8" rx="1.5" fill="#8A5A00"/>
   </svg>`;
 
-  return { render, icons, stars, heart, breakHeart, shield, chest };
+  /* Badge pas encore gagné : un médaillon neutre. Surtout pas la silhouette du vrai dessin,
+     qui laissait reconnaître l'éléphant, le trophée ou la couronne au premier coup d'œil.
+     La couleur vient de la rareté (currentColor), c'est le seul indice donné. */
+  const mystery = `<svg class="svg-art myst" viewBox="0 0 64 64" role="img" aria-label="Badge encore inconnu">
+    <circle cx="32" cy="32" r="25" fill="currentColor" opacity=".14"/>
+    <circle cx="32" cy="32" r="25" fill="none" stroke="currentColor" stroke-width="3"
+      stroke-linecap="round" stroke-dasharray="4 7" opacity=".6"/>
+    <text x="32" y="45" text-anchor="middle" font-size="34" fill="currentColor" opacity=".8"
+      style="font-family:'Lilita One','Nunito',sans-serif;font-weight:400">?</text>
+  </svg>`;
+
+  return { render, icons, stars, heart, breakHeart, shield, chest, mystery };
 })();

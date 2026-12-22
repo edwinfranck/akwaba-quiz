@@ -445,8 +445,10 @@ svg{display:block}
 .badge.got.legendary::after{animation-delay:1.2s}
 @keyframes badgeShine{0%,62%{transform:translateX(-130%)}88%,100%{transform:translateX(130%)}}
 .badge.locked .nm{color:var(--mut);letter-spacing:.2em}
-.sil{filter:brightness(0);opacity:.16}
-:root[data-theme=dark] .sil{filter:brightness(0) invert(1);opacity:.13}
+/* badge pas encore gagné : médaillon neutre, teinté par la rareté */
+.art.myst{color:var(--rc)}
+.badge.locked .art.myst{opacity:.75}
+.badge.locked:active .art.myst{opacity:1}
 .r-common{--rc:#AFAFAF;--rcd:#8A8A8A}.r-rare{--rc:#1CB0F6;--rcd:#1590C9}.r-epic{--rc:#A560F0;--rcd:#7F3FC6}.r-legendary{--rc:#FFC800;--rcd:#D9A300}
 .modal .dialog:has(.bdetail){padding-top:0;overflow:hidden}
 .bdetail{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
