@@ -155,7 +155,7 @@
   }
   function mount(html, name) {
     teardown(); screen = name; app.innerHTML = html; scan(app); app.scrollTop = 0;
-    syncNav();
+    syncNav(); syncStuck();
   }
 
   // ---------- barre de navigation flottante ----------
@@ -196,6 +196,15 @@
     if (on) movePill(wasOn);
   }
   addEventListener('resize', () => { pillAt = null; movePill(false); });
+
+  // L'en-tête collé prend son ombre dès que l'écran a bougé : sans ce signal,
+  // rien ne distingue à l'œil une barre qui tient d'une barre qui n'a pas encore
+  // eu l'occasion de défiler.
+  function syncStuck() {
+    const h = app.querySelector('.screen > .head, .screen > .hud-top');
+    if (h) h.classList.toggle('stuck', app.scrollTop > 2);
+  }
+  app.addEventListener('scroll', syncStuck, { passive: true });
   const isTab = () => TABS().some((t) => t[0] === screen);
   function tab(fn, name) {
     if (screen === name) return;
@@ -517,8 +526,9 @@
           <button class="srow danger" data-act="labReset"><span class="si">${Art.icons.trash}</span><span class="grow">${L('Tout effacer', 'Erase everything')}</span><span class="chev">${Art.icons.next}</span></button>
         </div>
 
-        <p class="mut pfoot" style="--i:12">${L('Akwaba Quiz · 100 % Côte d’Ivoire', 'Akwaba Quiz · 100% Côte d’Ivoire')}</p>
+        <p class="mut pfoot" style="--i:12">${L('Akwaba Quiz · 100 % Côte d’Ivoire', 'Akwaba Quiz · 100% Côte d’Ivoire')}<br><span id="build" class="build">—</span></p>
       </section>`, 'profile');
+    montrerBuild();
   }
 
   // ---------- thèmes ----------
@@ -1396,6 +1406,19 @@
   }
 
   // ---------- actions ----------
+  // Quelle version tourne réellement sur cet appareil ? Le nom du cache du service
+  // worker est la seule réponse sûre : il change à chaque déploiement. Sans ça,
+  // impossible de distinguer « le correctif manque » de « l'app sert encore l'ancien ».
+  function montrerBuild() {
+    const el = document.getElementById('build');
+    if (!el) return;
+    if (!('caches' in window)) { el.textContent = L('version : hors ligne indisponible', 'build: offline cache unavailable'); return; }
+    caches.keys().then((noms) => {
+      const n = noms.find((x) => x.startsWith('akwaba-'));
+      el.textContent = (L('version ', 'build ')) + (n ? n.replace('akwaba-', '') : L('non installée', 'not installed'));
+    }).catch(() => { el.textContent = L('version inconnue', 'build unknown'); });
+  }
+
   function changeLang(v) {
     if (v === lang) return;
     lang = v; store.lang = v; save(); applyLang();

@@ -633,6 +633,7 @@ svg{display:block}
 .tog i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.15);transition:transform .3s var(--spring)}
 .tog.on{background:var(--ok)}
 .tog.on i{transform:translateX(22px)}
+.build{font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .pfoot{text-align:center;font-weight:800;font-size:13px}
 .screen-cats .daily{animation-delay:60ms}
 
@@ -1053,13 +1054,20 @@ svg{display:block}
 /* L'en-tête ne part plus avec le défilement : il reste en haut, et le contenu
    passe dessous. Les marges négatives lui rendent toute la largeur, sinon on
    verrait le contenu défiler dans les 16 px de gouttière. */
+/* L'en-tête remonte dans le padding de l'écran et porte ce padding lui-même :
+   il est donc déjà collé en haut à l'arrêt, et « top:0 » ne le fait plus sauter
+   de 16 px au premier geste de défilement. */
 .screen>.head,.screen>.hud-top{position:sticky;top:0;z-index:30;
-  margin:0 -16px;padding:4px 16px 10px;background:var(--bg)}
+  margin:calc(-1 * max(16px,env(safe-area-inset-top))) -16px 0;
+  padding:max(16px,env(safe-area-inset-top)) 16px 10px;background:var(--bg)}
 .screen>.head::after,.screen>.hud-top::after{content:'';position:absolute;left:0;right:0;top:100%;height:18px;
   background:linear-gradient(var(--bg),transparent);pointer-events:none}
 /* collé en haut, l'en-tête n'a plus besoin de son animation d'entrée */
 .screen>.head,.screen>.hud-top{animation:fadeIn .4s ease both}
 @keyframes fadeIn{from{opacity:0}}
+/* `.stuck` est posé par le script dès que l'écran défile : l'ombre dit à l'œil
+   que la barre tient en place au lieu de flotter sans raison. */
+.screen>.head.stuck,.screen>.hud-top.stuck{box-shadow:0 6px 18px -12px rgba(0,0,0,.45)}
 
 /* Le contenu ne doit pas se voir « à travers » la barre du bas : il se brouille
    et s'efface avant de l'atteindre. Le masque rend le flou progressif. */

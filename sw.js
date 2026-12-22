@@ -1,5 +1,5 @@
 /* Généré par tools/build-sw.mjs : ne pas modifier à la main. */
-const CACHE = 'akwaba-1637082b85';
+const CACHE = 'akwaba-77b4262732';
 const FILES = [
   './',
   'css/style.css',
