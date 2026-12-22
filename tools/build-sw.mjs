@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 // `maquette` est un prototype à part : il n'a rien à faire dans le cache hors ligne du quiz.
-const skip = new Set(['tools', 'sw.js', 'README.md', '.git', 'node_modules', 'maquette', 'maquette.html']);
+const skip = new Set(['tools', 'sw.js', 'README.md', '.git', 'node_modules', 'maquette', 'maquette.html', 'vercel.json']);
 const files = [];
 (function walk(dir) {
   for (const f of fs.readdirSync(dir)) {

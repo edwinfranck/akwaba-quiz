@@ -1,0 +1,6 @@
+# Prototype en cours d'Edwin : il ne part pas en ligne avec le quiz.
+maquette
+maquette.html
+# Outils et réglages d'éditeur : inutiles en production.
+tools
+.vscode
