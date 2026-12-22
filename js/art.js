@@ -182,6 +182,8 @@ const Art = (() => {
     soundOff: S('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" stroke-width="2"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke-width="2.4"/>'),
     sun: S('<circle cx="12" cy="12" r="4.2" fill="currentColor" stroke-width="2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" stroke-width="2.4"/>'),
     moon: S('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor" stroke-width="2"/>'),
+    globe: S('<circle cx="12" cy="12" r="9" stroke-width="2"/><path d="M3.2 9.5h17.6M3.2 14.5h17.6" stroke-width="1.8"/><path d="M12 3a15 15 0 0 1 0 18A15 15 0 0 1 12 3z" stroke-width="1.8"/>'),
+    trash: S('<path d="M4.5 6.5h15M9.5 6.5V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v1.7" stroke-width="2"/><path d="M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13" stroke-width="2"/>'),
     lock: S('<rect x="5" y="11" width="14" height="10" rx="3" fill="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke-width="2.6"/>'),
     bolt: '<svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.5h6.5L9 22l10-12.5h-6.5z" fill="currentColor"/></svg>',
     gem: '<svg viewBox="0 0 24 24"><path d="M7 3h10l5 6-10 12L2 9z" fill="#1CD8E8" stroke="#0FA3B1" stroke-width="1.5" stroke-linejoin="round"/><path d="M2 9h20M7 3l5 18M17 3l-5 18M7 3 4.5 9M17 3l2.5 6" fill="none" stroke="#0FA3B1" stroke-width="1" stroke-linejoin="round"/><path d="M8 4.8 6.3 8" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".85"/></svg>',

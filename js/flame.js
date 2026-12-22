@@ -14,10 +14,10 @@ const Flame = (() => {
      `at` = série à atteindre, `outer`/`inner` = dégradés, `halo` = aura, `splash` = éclaboussures,
      `ink` = couleur du compteur à côté de la flamme. */
   const TIERS = [
-    { at: 3,  name: 'Braise',    outer: ['#FFC233', '#FF8A00', '#FF3D2E'], inner: ['#FFF7CC', '#FFC800'], halo: '#FF8A1E', splash: '#FF4B91', ink: '#FF8A00' },
-    { at: 5,  name: 'Brasier',   outer: ['#FFE07A', '#FF2E88', '#C2005E'], inner: ['#FFF0F8', '#FF9AD5'], halo: '#FF2E88', splash: '#FFC800', ink: '#FF2E88' },
-    { at: 7,  name: 'Fournaise', outer: ['#E9C9FF', '#A560F0', '#5B21B6'], inner: ['#FAF0FF', '#D7B0FF'], halo: '#A560F0', splash: '#1CD8E8', ink: '#A560F0' },
-    { at: 10, name: 'Plasma',    outer: ['#EAFEFF', '#1CD8E8', '#0B74C4'], inner: ['#FFFFFF', '#C9F7FF'], halo: '#1CD8E8', splash: '#FFFFFF', ink: '#1CD8E8' },
+    { at: 3,  name: 'Braise', en: 'Ember',    outer: ['#FFC233', '#FF8A00', '#FF3D2E'], inner: ['#FFF7CC', '#FFC800'], halo: '#FF8A1E', splash: '#FF4B91', ink: '#FF8A00' },
+    { at: 5,  name: 'Brasier', en: 'Blaze',   outer: ['#FFE07A', '#FF2E88', '#C2005E'], inner: ['#FFF0F8', '#FF9AD5'], halo: '#FF2E88', splash: '#FFC800', ink: '#FF2E88' },
+    { at: 7,  name: 'Fournaise', en: 'Furnace', outer: ['#E9C9FF', '#A560F0', '#5B21B6'], inner: ['#FAF0FF', '#D7B0FF'], halo: '#A560F0', splash: '#1CD8E8', ink: '#A560F0' },
+    { at: 10, name: 'Plasma', en: 'Plasma',    outer: ['#EAFEFF', '#1CD8E8', '#0B74C4'], inner: ['#FFFFFF', '#C9F7FF'], halo: '#1CD8E8', splash: '#FFFFFF', ink: '#1CD8E8' },
   ];
   const FIRST_TIER = TIERS[0].at;
   const tierFor = (n) => { let k = -1; for (let i = 0; i < TIERS.length; i++) if (n >= TIERS[i].at) k = i; return k; };

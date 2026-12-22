@@ -5,13 +5,25 @@
   // ---------- sauvegarde ----------
   const KEY = 'akwaba-quiz/v1';
   const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null,
-    dayStreak: 0, bestDayStreak: 0, lastDay: '' };
+    dayStreak: 0, bestDayStreak: 0, lastDay: '', lang: '' };
   let store = load();
   function load() {
     try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { ...DEFAULT }; }
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* stockage indisponible */ } }
   Sfx.enabled = store.sound;
+
+  // ---------- langue ----------
+  // Deux langues, pas de fichier de clés : chaque texte porte ses deux versions
+  // à l'endroit où il sert. Rien ne peut manquer à la traduction sans se voir.
+  const langDuTel = () => ((navigator.language || 'fr').toLowerCase().startsWith('en') ? 'en' : 'fr');
+  let lang = store.lang || langDuTel();
+  const L = (fr, en) => (lang === 'en' ? en : fr);
+  // Pour les données : { name: 'Cuisine', en: { name: 'Food' } }
+  const plur = (n, fr1, frN, en1, enN) => (lang === 'en' ? (n === 1 ? en1 : enN) : (n > 1 ? frN : fr1));
+  const tr = (o, champ) => (lang === 'en' && o && o.en && o.en[champ] != null ? o.en[champ] : o[champ]);
+  function applyLang() { document.documentElement.lang = lang; }
+  applyLang();
 
   // ---------- thème ----------
   const darkQuery = matchMedia('(prefers-color-scheme: dark)');
@@ -39,10 +51,10 @@
   const starsFor = (correct) => (correct >= 10 ? 3 : correct >= 8 ? 2 : correct >= 5 ? 1 : 0);
   function rollRarity(ratio, perfect) {
     const r = Math.random();
-    if (perfect) return r < 0.55 ? 'legendary' : 'epic';
-    if (ratio >= 0.8) return r < 0.15 ? 'legendary' : r < 0.6 ? 'epic' : 'rare';
-    if (ratio >= 0.5) return r < 0.05 ? 'legendary' : r < 0.25 ? 'epic' : r < 0.75 ? 'rare' : 'common';
-    return r < 0.08 ? 'epic' : r < 0.35 ? 'rare' : 'common';
+    if (perfect) return r < 0.12 ? 'mythic' : r < 0.58 ? 'legendary' : 'epic';
+    if (ratio >= 0.8) return r < 0.03 ? 'mythic' : r < 0.18 ? 'legendary' : r < 0.6 ? 'epic' : 'rare';
+    if (ratio >= 0.5) return r < 0.01 ? 'mythic' : r < 0.06 ? 'legendary' : r < 0.26 ? 'epic' : r < 0.72 ? 'rare' : 'common';
+    return r < 0.07 ? 'epic' : r < 0.3 ? 'rare' : r < 0.72 ? 'common' : 'base';
   }
   function pickBadge(rarity) {
     const pool = BADGES.filter((b) => b.rarity === rarity);
@@ -55,7 +67,7 @@
     .replace(/ ([?!:;»%])/g, '\u00A0$1').replace(/« /g, '«\u00A0');
   const catById = (id) => CATEGORIES.find((c) => c.id === id);
   const $ = (id) => document.getElementById(id);
-  const RAR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#A560F0', legendary: '#FFC800' };
+  const RAR = { base: '#9AA3AE', common: '#58CC02', rare: '#1CB0F6', epic: '#A560F0', legendary: '#FFC800', mythic: '#FF2E88' };
   const totalStars = () => CATEGORIES.reduce((s, c) => s + (store.catStars[c.id] || 0), 0);
 
   // ---------- mémoire des questions déjà posées ----------
@@ -66,7 +78,8 @@
   // position : ajouter ou déplacer des questions dans data.js ne réinitialise rien.
   function qid(q) {
     let h = 2166136261;
-    for (let i = 0; i < q.q.length; i++) { h ^= q.q.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const t = q.q0 || q.q;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);
   }
   const seenMap = () => (store.seen && typeof store.seen === 'object' ? store.seen : (store.seen = {}));
@@ -90,18 +103,23 @@
   // seul l'AFFICHAGE change (voir qcardHtml et answersHtml).
   const SHUFFLE_OK = new Set(['quiz', 'intrus', 'cloze']);
   const MODE_TAG = {
-    intrus: { label: 'Trouve l’intrus', color: '#A855F7' },
-    cloze: { label: 'Complète la phrase', color: '#1CB0F6' },
-    truefalse: { label: 'Vrai ou faux ?', color: '#58CC02' },
-    plusmoins: { label: 'Plus ou moins ?', color: '#FF9F1C' },
-    emoji: { label: 'Devine le mot', color: '#E11D48' },
-    anagramme: { label: 'Remets dans l’ordre', color: '#14B8A6' },
-    estimation: { label: 'À ton avis…', color: '#B45309' },
+    intrus: { label: L('Trouve l’intrus', 'Spot the odd one out'), color: '#A855F7' },
+    cloze: { label: L('Complète la phrase', 'Fill in the blank'), color: '#1CB0F6' },
+    truefalse: { label: L('Vrai ou faux ?', 'True or false?'), color: '#58CC02' },
+    plusmoins: { label: L('Plus ou moins ?', 'More or less?'), color: '#FF9F1C' },
+    emoji: { label: L('Devine le mot', 'Guess the word'), color: '#E11D48' },
+    anagramme: { label: L('Remets dans l’ordre', 'Unscramble it'), color: '#14B8A6' },
+    estimation: { label: L('À ton avis…', 'Your best guess…'), color: '#B45309' },
   };
   // Vrai/Faux et Plus/Moins n'ont pas de réponses écrites dans data.js : les deux tuiles
   // sont toujours les mêmes, et leur ordre ne doit pas bouger (« Vrai » reste à gauche).
-  const FIXED_ANSWERS = { truefalse: ['Vrai', 'Faux'], plusmoins: ['Plus', 'Moins'] };
-  function prepare(q) {
+  const FIXED_ANSWERS = () => ({ truefalse: [L('Vrai', 'True'), L('Faux', 'False')], plusmoins: [L('Plus', 'More'), L('Moins', 'Less')] });
+  // La question est traduite une seule fois, ici. Tout ce qui vient après — l'affichage,
+  // le journal, le récapitulatif — ne voit plus qu'une question, dans la bonne langue.
+  // q0 garde le texte français : la mémoire des questions déjà vues ne doit pas
+  // repartir de zéro parce qu'on a changé de langue.
+  function prepare(q0) {
+    const q = lang === 'en' && q0.en ? { ...q0, ...q0.en, q0: q0.q } : { ...q0, q0: q0.q };
     const mode = q.mode || 'quiz';
     // L'anagramme et l'estimation n'ont pas de tuiles : on leur fabrique quand même la
     // réponse attendue, pour que le journal et le récapitulatif les traitent comme les autres.
@@ -115,7 +133,7 @@
       const depart = Math.round((q.min + q.max) / 2 / pas) * pas;
       return { ...q, mode, pas, depart, answers: [nombre(q.valeur) + (q.unite ? ' ' + q.unite : '')], correct: 0 };
     }
-    const answers = FIXED_ANSWERS[mode] || q.answers;
+    const answers = FIXED_ANSWERS()[mode] || q.answers;
     if (!SHUFFLE_OK.has(mode)) return { ...q, mode, answers, correct: q.correct };
     const order = shuffle(answers.map((_, i) => i));
     return { ...q, mode, answers: order.map((i) => answers[i]), correct: order.indexOf(q.correct) };
@@ -141,11 +159,17 @@
   }
 
   // ---------- barre de navigation flottante ----------
-  const TABS = [['home', 'Accueil', 'tHome', 'home'], ['cats', 'Thèmes', 'tGrid', 'play'], ['collection', 'Collection', 'tMedal', 'collection'], ['profile', 'Profil', 'tUser', 'profile']];
+  const TABS = () => [['home', L('Accueil', 'Home'), 'tHome', 'home'], ['cats', L('Thèmes', 'Topics'), 'tGrid', 'play'],
+    ['collection', L('Collection', 'Collection'), 'tMedal', 'collection'], ['profile', L('Profil', 'Profile'), 'tUser', 'profile']];
   const navEl = document.createElement('nav');
   navEl.className = 'tabbar'; navEl.setAttribute('aria-label', 'Navigation');
-  navEl.innerHTML = '<i class="tab-pill"></i>' + TABS.map(([id, label, ic, act]) => `<button class="tab" data-tab="${id}" data-act="${act}" aria-label="${label}"><span class="ti">${Art.icons[ic]}</span><span class="tl">${label}</span></button>`).join('');
+  const navHtml = () => '<i class="tab-pill"></i>' + TABS().map(([id, label, ic, act]) => `<button class="tab" data-tab="${id}" data-act="${act}" aria-label="${label}"><span class="ti">${Art.icons[ic]}</span><span class="tl">${label}</span></button>`).join('');
+  navEl.innerHTML = navHtml();
   document.body.appendChild(navEl);
+  // Voile flou derrière la barre : le contenu s'y dissout au lieu de passer dessous.
+  const scrimEl = document.createElement('div');
+  scrimEl.className = 'scrim'; scrimEl.setAttribute('aria-hidden', 'true');
+  document.body.insertBefore(scrimEl, navEl);
   const pill = navEl.querySelector('.tab-pill');
   let pillAt = null;
   function movePill(animate) {
@@ -164,14 +188,15 @@
     ], { duration: 480, easing: 'cubic-bezier(.5,0,.3,1)' });
   }
   function syncNav() {
-    const on = TABS.some((t) => t[0] === screen);
+    const on = TABS().some((t) => t[0] === screen);
     const wasOn = navEl.classList.contains('on');
     navEl.classList.toggle('on', on);
+    scrimEl.classList.toggle('on', on);
     navEl.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === screen));
     if (on) movePill(wasOn);
   }
   addEventListener('resize', () => { pillAt = null; movePill(false); });
-  const isTab = () => TABS.some((t) => t[0] === screen);
+  const isTab = () => TABS().some((t) => t[0] === screen);
   function tab(fn, name) {
     if (screen === name) return;
     if (isTab() && !busy) fn(); else go(fn);
@@ -225,9 +250,9 @@
   function levelBar(xp, id) {
     const lv = levelInfo(xp), pct = (lv.into / lv.need) * 100;
     return `<div class="lvl-card card" id="${id}" style="--i:2">
-      <div class="lvl-badge" data-b><small>NIV.</small><b data-bl>${lv.level}</b></div>
+      <div class="lvl-badge" data-b><small>${L('NIV.', 'LVL')}</small><b data-bl>${lv.level}</b></div>
       <div class="lvl-main">
-        <div class="lvl-head"><span class="t">Niveau <span data-l>${lv.level}</span></span><span class="xp">encore <b data-left>${lv.need - lv.into}</b> XP</span></div>
+        <div class="lvl-head"><span class="t">${L('Niveau', 'Level')} <span data-l>${lv.level}</span></span><span class="xp">${L('encore', '')} <b data-left>${lv.need - lv.into}</b> ${L('XP', 'XP to go')}</span></div>
         <div class="lvl-track"><div class="lvl-fill" style="width:${pct}%"></div></div>
       </div></div>`;
   }
@@ -264,7 +289,7 @@
         const bc = Fx.center(b);
         Fx.burst(bc.x, bc.y, { n: 30, colors: ['#F77F00', '#FFC800', '#FFFFFF'], speed: 420, spread: Math.PI * 2, kind: 'star', size: 8, grav: 350 });
         Sfx.levelUp(); Fx.buzz([20, 30, 40]);
-        Feedback.announce({ title: 'Niveau ' + levelInfo(cur).level + ' !', sub: 'Tu montes en grade', color: '#00A86B', emoji: '2b50', rays: true });
+        Feedback.announce({ title: L('Niveau ', 'Level ') + levelInfo(cur).level + ' !', sub: L('Tu montes en grade', 'You are moving up'), color: '#00A86B', emoji: '2b50', rays: true });
         later(stepTo, 700);
       }, 950);
     };
@@ -313,15 +338,15 @@
   //   rec     : la clé du record dans la sauvegarde
   //   jauge   : ce qui s'affiche à droite du bandeau (coeurs, horloge, cagnotte, compteur)
   const MODES = {
-    classic: { name: 'Classique', emoji: '1f3b2', color: '#58CC02', rec: 'bestScore', jauge: 'coeurs' },
-    defi: { name: 'Défi du jour', emoji: '1f381', color: '#F77F00', rec: 'bestScore', jauge: 'coeurs' },
-    chrono: { name: 'Le Délestage', sub: '60 secondes avant la coupure', emoji: '26a1', color: '#1CB0F6',
+    classic: { nom: () => L('Classique', 'Classic'), emoji: '1f3b2', color: '#58CC02', rec: 'bestScore', jauge: 'coeurs' },
+    defi: { nom: () => L('Défi du jour', 'Daily challenge'), emoji: '1f381', color: '#F77F00', rec: 'bestScore', jauge: 'coeurs' },
+    chrono: { nom: () => L('Le Délestage', 'The Blackout'), sub: 1, emoji: '26a1', color: '#1CB0F6',
       sansFin: true, rec: 'bestChrono', jauge: 'horloge', total: 60 },
-    survie: { name: 'Le Gbaka', sub: 'Une erreur et tu descends', emoji: '1f68c', fige: 0.08, color: '#FF4B4B',
+    survie: { nom: () => L('Le Gbaka', 'The Gbaka'), sub: 1, emoji: '1f68c', fige: 0.08, color: '#FF4B4B',
       sansFin: true, rec: 'bestSurvie', jauge: 'coeurs' },
-    maquis: { name: 'Le Maquis', sub: 'On reste tant qu’on veut', emoji: '1f357', color: '#A855F7',
+    maquis: { nom: () => L('Le Maquis', 'The Maquis'), sub: 1, emoji: '1f357', color: '#A855F7',
       sansFin: true, rec: 'bestMaquis', jauge: 'compteur' },
-    farot: { name: 'Le Farotage', sub: 'Mise tes points avant de répondre', emoji: '1f48e', color: '#FFB800',
+    farot: { nom: () => L('Le Farotage', 'The Flex'), sub: 1, emoji: '1f48e', color: '#FFB800',
       rec: 'bestFarot', jauge: 'cagnotte' },
   };
   const def = (m) => MODES[m] || MODES.classic;
@@ -338,21 +363,21 @@
   // La semaine écoulée : sept pastilles, du plus ancien à aujourd'hui.
   function weekHtml() {
     const played = new Set(store.playedDays || []);
-    const L = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    const JOURS = L(['D', 'L', 'M', 'M', 'J', 'V', 'S'], ['S', 'M', 'T', 'W', 'T', 'F', 'S']);
     return [6, 5, 4, 3, 2, 1, 0].map((back) => {
       const d = dayBack(back), on = played.has(keyOf(d));
-      return `<i class="${on ? 'on' : ''}${back === 0 ? ' today' : ''}" style="--k:${6 - back}"><em>${L[d.getDay()]}</em><s></s></i>`;
+      return `<i class="${on ? 'on' : ''}${back === 0 ? ' today' : ''}" style="--k:${6 - back}"><em>${JOURS[d.getDay()]}</em><s></s></i>`;
     }).join('');
   }
 
   function dayFlameCard(i) {
     const { n, state } = dayState();
-    const txt = state === 'on' ? (n > 1 ? n + ' jours d’affilée' : 'Série lancée !')
-      : state === 'risk' ? 'Ta série de ' + n + (n > 1 ? ' jours' : ' jour') + ' est en jeu'
-      : 'Aucune série en cours';
-    const sub = state === 'on' ? (n >= 10 ? 'Tu es intouchable. Reviens demain.' : 'Reviens demain pour la faire grandir')
-      : state === 'risk' ? 'Joue une partie aujourd’hui pour la garder'
-      : 'Joue un jour après l’autre pour l’allumer';
+    const txt = state === 'on' ? (n > 1 ? n + L(' jours d’affilée', ' days in a row') : L('Série lancée !', 'Streak started!'))
+      : state === 'risk' ? L('Ta série de ' + n + (n > 1 ? ' jours' : ' jour') + ' est en jeu', 'Your ' + n + '-day streak is at risk')
+      : L('Aucune série en cours', 'No streak going');
+    const sub = state === 'on' ? (n >= 10 ? L('Tu es intouchable. Reviens demain.', 'Untouchable. Come back tomorrow.') : L('Reviens demain pour la faire grandir', 'Come back tomorrow to grow it'))
+      : state === 'risk' ? L('Joue une partie aujourd’hui pour la garder', 'Play one game today to keep it')
+      : L('Joue un jour après l’autre pour l’allumer', 'Play day after day to light it up');
     return `<article class="dayflame card ${state}" style="--i:${i}" data-act="dayflame" role="button" tabindex="0">
         <div class="df-row">
           <span class="df-fire"><span class="fslot"></span></span>
@@ -369,31 +394,31 @@
     mount(`
       <section class="screen screen-home has-nav">
         <header class="hud-top" style="--i:0">
-          <button class="hchip fire ${store.bestStreak ? 'lit' : ''}" data-act="profile" aria-label="Ta meilleure série"><span class="fslot"></span><b>${store.bestStreak}</b></button>
-          <button class="hchip gem" data-act="profile" aria-label="Ton XP">${Emoji.html('1f48e')}<b>${store.totalXp}</b></button>
+          <button class="hchip fire ${store.bestStreak ? 'lit' : ''}" data-act="profile" aria-label="${L('Ta meilleure série', 'Your best streak')}"><span class="fslot"></span><b>${store.bestStreak}</b></button>
+          <button class="hchip gem" data-act="profile" aria-label="${L('Ton XP', 'Your XP')}">${Emoji.html('1f48e')}<b>${store.totalXp}</b></button>
           <span class="grow"></span>
-          <button class="hchip lvl" data-act="profile" aria-label="Ton niveau"><b>Niv. ${lv.level}</b></button>
+          <button class="hchip lvl" data-act="profile" aria-label="${L('Ton niveau', 'Your level')}"><b>${L('Niv.', 'Lvl')} ${lv.level}</b></button>
         </header>
         <article class="hcard card" style="--i:1">
           <div class="hc-row">
             <div class="hc-txt">
-              <span class="hc-kick">${Art.icons.medal || ''}Niveau ${lv.level} · encore ${lv.need - lv.into} XP</span>
+              <span class="hc-kick">${Art.icons.medal || ''}${L('Niveau', 'Level')} ${lv.level} · ${lv.need - lv.into} ${L('XP restants', 'XP to go')}</span>
               <h1 class="hc-title" data-act="logo">AKWABA <span>QUIZ</span></h1>
-              <span class="hc-sub">${QUESTIONS.length} questions · ${CATEGORIES.length} thèmes</span>
+              <span class="hc-sub">${nombre(QUESTIONS.length)} questions · ${CATEGORIES.length} ${L('thèmes', 'topics')}</span>
             </div>
             <span class="hc-art">${Emoji.html('1f3c6')}</span>
           </div>
-          <button class="btn big ok hc-play" data-act="play"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Jouer !</button>
+          <button class="btn big ok hc-play" data-act="play"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>${L('Jouer !', 'Play!')}</button>
         </article>
         ${dayFlameCard(2)}
-        <h2 class="sec-t" style="--i:3">Modes de jeu</h2>
+        <h2 class="sec-t" style="--i:3">${L('Modes de jeu', 'Game modes')}</h2>
         <div class="modes" style="--i:4">
-          ${modeCard('defi', '1f381', '#F77F00', 'Défi du jour', daily.name, store.daily === dayKey() ? 'Relevé' : 'XP x2', true)}
-          ${modeCard('chrono', '26a1', '#1CB0F6', 'Le Délestage', '60 s avant la coupure', store.bestChrono ? 'Record ' + store.bestChrono : '60 s', true)}
-          ${modeCard('survie', '1f68c', '#FF4B4B', 'Le Gbaka', 'Erreur = terminus', store.bestSurvie ? 'Max ' + store.bestSurvie : '1 vie')}
-          ${modeCard('maquis', '1f357', '#A855F7', 'Le Maquis', 'Jusqu’à la fermeture', store.bestMaquis ? 'Record ' + store.bestMaquis : 'Sans fin')}
-          ${modeCard('farot', '1f48e', '#FFB800', 'Le Farotage', 'Mise tes points', store.bestFarot ? 'Record ' + nombre(store.bestFarot) : '500 pts')}
-          ${modeCard('mix', '1f3b2', '#58CC02', 'Mélange', 'Tous les thèmes', '10 Q')}
+          ${modeCard('defi', '1f381', '#F77F00', L('Défi du jour', 'Daily challenge'), tr(daily, 'name'), store.daily === dayKey() ? L('Relevé', 'Done') : 'XP x2', true)}
+          ${modeCard('chrono', '26a1', '#1CB0F6', L('Le Délestage', 'The Blackout'), L('60 s avant la coupure', '60 s before the cut'), store.bestChrono ? L('Record ', 'Best ') + store.bestChrono : '60 s', true)}
+          ${modeCard('survie', '1f68c', '#FF4B4B', L('Le Gbaka', 'The Gbaka'), L('Erreur = terminus', 'One slip, last stop'), store.bestSurvie ? 'Max ' + store.bestSurvie : L('1 vie', '1 life'))}
+          ${modeCard('maquis', '1f357', '#A855F7', L('Le Maquis', 'The Maquis'), L('Jusqu’à la fermeture', 'Until closing time'), store.bestMaquis ? L('Record ', 'Best ') + store.bestMaquis : L('Sans fin', 'Endless'))}
+          ${modeCard('farot', '1f48e', '#FFB800', L('Le Farotage', 'The Flex'), L('Mise tes points', 'Bet your points'), store.bestFarot ? L('Record ', 'Best ') + nombre(store.bestFarot) : '500 pts')}
+          ${modeCard('mix', '1f3b2', '#58CC02', L('Mélange', 'Mixed'), L('Tous les thèmes', 'Every topic'), '10 Q')}
         </div>
       </section>`, 'home');
     const hf = Flame.create(document.querySelector('.hchip.fire .fslot'), { h: 22 });
@@ -412,7 +437,8 @@
         Sfx.streak(Math.min(5, up));
         const card = document.querySelector('.dayflame');
         if (card) { const c = Fx.center(card.querySelector('.df-fire')); Fx.burst(c.x, c.y, { n: 26, colors: ['#FF8A00', '#FFC800', '#FFFFFF'], speed: 330, spread: Math.PI * 2, kind: 'star', size: 7, grav: 320 }); }
-        Feedback.announce({ title: up > 1 ? up + ' jours d’affilée !' : 'Série lancée !', sub: tier >= 0 ? 'Flamme ' + Flame.TIERS[tier].name : 'Reviens demain pour la garder',
+        Feedback.announce({ title: up > 1 ? up + L(' jours d’affilée !', ' days in a row!') : L('Série lancée !', 'Streak started!'),
+          sub: tier >= 0 ? L('Flamme ' + Flame.TIERS[tier].name, 'Flame: ' + Flame.TIERS[tier].en) : L('Reviens demain pour la garder', 'Come back tomorrow to keep it'),
           color: tier >= 0 ? Flame.TIERS[tier].ink : '#F77F00', emoji: '1f525', rays: true });
       }, 900);
     }
@@ -421,50 +447,107 @@
   // ---------- profil ----------
   function profile() {
     const owned = BADGES.filter((b) => store.badges[b.id]).length;
-    const tile = (act, emoji, n, label, i, c) => `<button class="pstat" data-act="${act}" style="--i:${i};--pc:${c}"><span class="ic">${Emoji.html(emoji)}</span><b>${n}</b><span class="lb">${label}</span></button>`;
+    const lv = levelInfo(store.totalXp);
     const dark = currentTheme() === 'dark';
+    const { n: jours } = dayState();
+    const vues = Object.keys(store.seen || {}).length;
+    const tile = (act, emoji, n, label, i, c) =>
+      `<button class="pstat" data-act="${act}" style="--i:${i};--pc:${c}"><span class="ic">${Emoji.html(emoji)}</span><b>${n}</b><span class="lb">${label}</span></button>`;
+    // Un record par format : c'est là que se lit vraiment la progression.
+    const records = [
+      ['classic', store.bestScore, L('points', 'points')],
+      ['chrono', store.bestChrono || 0, L('réponses', 'answers')],
+      ['survie', store.bestSurvie || 0, L('arrêts', 'stops')],
+      ['maquis', store.bestMaquis || 0, L('réponses', 'answers')],
+      ['farot', store.bestFarot || 0, L('points', 'points')],
+    ].map(([m, v, u], i) => {
+      const d = def(m);
+      return `<div class="prow" style="--pc:${d.color};--i:${i}">
+        <span class="pr-ic">${modeEmoji(d)}</span>
+        <span class="grow">${esc(d.nom())}</span>
+        <b>${v ? nombre(v) : '—'}</b><small>${v ? u : ''}</small></div>`;
+    }).join('');
+    const parfaits = CATEGORIES.filter((c) => (store.catStars[c.id] || 0) === 3).length;
+    const pctVues = Math.round((vues / QUESTIONS.length) * 100);
     mount(`
       <section class="screen screen-profile has-nav">
-        <div class="head" style="--i:0"><h2 class="h2">Mon profil</h2></div>
+        <div class="head" style="--i:0"><h2 class="h2">${L('Mon profil', 'My profile')}</h2>
+          <button class="icon-btn" data-act="langToggle" aria-label="${L('Changer de langue', 'Change language')}"><span class="lang-sw">${lang.toUpperCase()}</span></button></div>
         ${levelBar(store.totalXp, 'profLvl')}
         <div class="pgrid">
-          ${tile('stat" data-k="streak', '1f525', store.bestStreak, 'Meilleure série', 2, '#FF7A1A')}
-          ${tile('stat" data-k="record', '1f3c6', store.bestScore, 'Record', 3, '#FFB800')}
-          ${tile('stat" data-k="stars', '2b50', totalStars(), totalStars() > 1 ? 'Étoiles' : 'Étoile', 4, '#FFD60A')}
-          ${tile('collection', '1f947', owned, owned > 1 ? 'Badges' : 'Badge', 5, '#1CB0F6')}
+          ${tile('stat" data-k="streak', '1f525', store.bestStreak, L('Meilleure série', 'Best streak'), 2, '#FF7A1A')}
+          ${tile('stat" data-k="record', '1f3c6', nombre(store.bestScore), L('Record', 'Best score'), 3, '#FFB800')}
+          ${tile('stat" data-k="stars', '2b50', totalStars(), plur(totalStars(), 'Étoile', 'Étoiles', 'Star', 'Stars'), 4, '#FFD60A')}
+          ${tile('collection', '1f947', owned, plur(owned, 'Badge', 'Badges', 'Badge', 'Badges'), 5, '#1CB0F6')}
+          ${tile('dayflame', '1f4c8', jours, plur(jours, 'Jour d’affilée', 'Jours d’affilée', 'Day in a row', 'Days in a row'), 6, '#58CC02')}
+          ${tile('play', '1f3b2', store.gamesPlayed, plur(store.gamesPlayed, 'Partie', 'Parties', 'Game', 'Games'), 7, '#A855F7')}
         </div>
-        <div class="settings card" style="--i:6">
-          <button class="srow" data-act="theme"><span class="si">${Art.icons.moon}</span><span class="grow">Mode sombre</span><span class="tog ${dark ? 'on' : ''}"><i></i></span></button>
-          <button class="srow" data-act="sound"><span class="si">${Art.icons.soundOn}</span><span class="grow">Effets sonores</span><span class="tog ${store.sound ? 'on' : ''}"><i></i></span></button>
+
+        <div class="pcard card" style="--i:8">
+          <h3 class="ph">${L('Tes records', 'Your records')}</h3>
+          ${records}
         </div>
-        <p class="mut pfoot" style="--i:7">${store.gamesPlayed} ${store.gamesPlayed > 1 ? 'parties jouées' : 'partie jouée'}</p>
+
+        <div class="pcard card" style="--i:9">
+          <h3 class="ph">${L('Ta progression', 'Your progress')}</h3>
+          <div class="pprog">
+            <div class="pp-line"><span class="grow">${L('Questions déjà vues', 'Questions already seen')}</span><b>${nombre(vues)} / ${nombre(QUESTIONS.length)}</b></div>
+            <div class="pp-track"><i style="width:${Math.min(100, pctVues)}%;--pc:#1CB0F6"></i></div>
+            <div class="pp-line"><span class="grow">${L('Thèmes à 3 étoiles', 'Topics at 3 stars')}</span><b>${parfaits} / ${CATEGORIES.length}</b></div>
+            <div class="pp-track"><i style="width:${Math.round((parfaits / CATEGORIES.length) * 100)}%;--pc:#FFD60A"></i></div>
+            <div class="pp-line"><span class="grow">${L('Badges collectionnés', 'Badges collected')}</span><b>${owned} / ${BADGES.length}</b></div>
+            <div class="pp-track"><i style="width:${Math.round((owned / BADGES.length) * 100)}%;--pc:#A855F7"></i></div>
+          </div>
+        </div>
+
+        <div class="settings card" style="--i:10">
+          <h3 class="ph">${L('Réglages', 'Settings')}</h3>
+          <div class="srow lang"><span class="si">${Art.icons.globe}</span><span class="grow">${L('Langue', 'Language')}</span>
+            <span class="segm">
+              <button class="sg ${lang === 'fr' ? 'on' : ''}" data-act="setLang" data-v="fr">FR</button>
+              <button class="sg ${lang === 'en' ? 'on' : ''}" data-act="setLang" data-v="en">EN</button>
+            </span></div>
+          <button class="srow" data-act="theme"><span class="si">${Art.icons.moon}</span><span class="grow">${L('Mode sombre', 'Dark mode')}</span><span class="tog ${dark ? 'on' : ''}"><i></i></span></button>
+          <button class="srow" data-act="sound"><span class="si">${Art.icons.soundOn}</span><span class="grow">${L('Effets sonores', 'Sound effects')}</span><span class="tog ${store.sound ? 'on' : ''}"><i></i></span></button>
+        </div>
+
+        <div class="settings card" style="--i:11">
+          <h3 class="ph">${L('Mes données', 'My data')}</h3>
+          <p class="mut pnote">${L('Tout est gardé sur cet appareil, rien ne part ailleurs.', 'Everything stays on this device; nothing leaves it.')}</p>
+          <button class="srow danger" data-act="labReset"><span class="si">${Art.icons.trash}</span><span class="grow">${L('Tout effacer', 'Erase everything')}</span><span class="chev">${Art.icons.next}</span></button>
+        </div>
+
+        <p class="mut pfoot" style="--i:12">${L('Akwaba Quiz · 100 % Côte d’Ivoire', 'Akwaba Quiz · 100% Côte d’Ivoire')}</p>
       </section>`, 'profile');
   }
 
   // ---------- thèmes ----------
   function categories() {
     const daily = dailyCat();
+    const parTheme = {};
+    QUESTIONS.forEach((q) => { parTheme[q.cat] = (parTheme[q.cat] || 0) + 1; });
     const hex = daily.color.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255);
     const pale = 0.2126 * hex[0] + 0.7152 * hex[1] + 0.0722 * hex[2] > 0.55;
     const cards = CATEGORIES.map((c, i) => `
       <button class="cat" data-act="start" data-cat="${c.id}" style="--cc:${c.color};--i:${i + 1}">
         <span class="art">${Art.render(c.art)}</span>
-        <span class="name">${esc(c.name)}</span>
-        <span class="blurb">${esc(c.blurb)}</span>
+        <span class="name">${esc(tr(c, 'name'))}</span>
+        <span class="blurb">${esc(tr(c, 'blurb'))}</span>
+        <span class="cq">${nombre(parTheme[c.id] || 0)} questions</span>
         ${Art.stars(store.catStars[c.id] || 0)}
       </button>`).join('');
     mount(`
       <section class="screen screen-cats has-nav">
-        <div class="head"><h2 class="h2">Choisis ton thème</h2></div>
+        <div class="head"><h2 class="h2">${L('Choisis ton thème', 'Pick your topic')}</h2></div>
         <button class="daily${pale ? ' pale' : ''}" data-act="mode" data-mode="defi" style="--cc:${daily.color}">
           <span class="d-art">${Art.render(daily.art)}</span>
-          <span class="d-txt"><small>Thème du jour</small><b>${esc(daily.name)}</b><span>${esc(daily.blurb)}</span></span>
+          <span class="d-txt"><small>${L('Thème du jour', 'Topic of the day')}</small><b>${esc(tr(daily, 'name'))}</b><span>${esc(tr(daily, 'blurb'))}</span></span>
           <span class="d-go">${Art.icons.next}</span>
         </button>
         <div class="cat-grid">
           <button class="cat all" data-act="start" data-cat="all" style="--i:0">
             <span class="art">${Emoji.html('1f3b2')}</span>
-            <span><span class="name">Tout mélanger</span><br><span class="blurb">10 questions au hasard, tous les thèmes</span></span>
+            <span><span class="name">${L('Tout mélanger', 'Mix it all')}</span><br><span class="blurb">${L('10 au hasard parmi ', '10 at random from ')}${nombre(QUESTIONS.length)} questions</span></span>
           </button>
           ${cards}
         </div>
@@ -494,9 +577,9 @@
     game = newGame(cat, mode);
     const d = def(mode), c = cat === 'all' ? null : catById(cat);
     const pill = d.sub || mode === 'farot'
-      ? `<span class="cat-pill" style="--cc:${d.color}"><span class="mini">${modeEmoji(d)}</span><span class="nm">${esc(d.name)}</span></span>`
-      : c ? `<span class="cat-pill" style="--cc:${c.color}"><span class="mini">${Art.render(c.art)}</span><span class="nm">${esc(c.name)}</span>${game.xpMul > 1 ? '<span class="x2">XP x2</span>' : ''}</span>`
-      : `<span class="cat-pill" style="--cc:#F77F00"><span class="mini">${Emoji.html('1f3b2')}</span><span class="nm">Tout mélangé</span></span>`;
+      ? `<span class="cat-pill" style="--cc:${d.color}"><span class="mini">${modeEmoji(d)}</span><span class="nm">${esc(d.nom())}</span></span>`
+      : c ? `<span class="cat-pill" style="--cc:${c.color}"><span class="mini">${Art.render(c.art)}</span><span class="nm">${esc(tr(c, 'name'))}</span>${game.xpMul > 1 ? '<span class="x2">XP x2</span>' : ''}</span>`
+      : `<span class="cat-pill" style="--cc:#F77F00"><span class="mini">${Emoji.html('1f3b2')}</span><span class="nm">${L('Tout mélangé', 'All mixed')}</span></span>`;
     const jauge = d.jauge === 'horloge' ? '<span class="gclock" id="gclock">60</span>'
       : d.jauge === 'cagnotte' ? `<span class="gpot" id="gpot">${nombre(POT_DEPART)}</span>`
       : d.jauge === 'compteur' ? '<span class="gcount" id="gcount">0</span>'
@@ -525,7 +608,7 @@
   // Faroter, c'est sortir son argent devant tout le monde. La cagnotte part de 500 :
   // une bonne réponse double la mise, une mauvaise l'emporte. À zéro, la soirée est finie.
   function misesFor(pot) {
-    const crans = [['Un quart', 0.25], ['La moitié', 0.5], ['Tout faroter', 1]];
+    const crans = [[L('Un quart', 'A quarter'), 0.25], [L('La moitié', 'Half of it'), 0.5], [L('Tout faroter', 'Everything'), 1]];
     const out = [];
     crans.forEach(([label, part]) => {
       const v = Math.max(25, Math.min(pot, Math.round(pot * part / 25) * 25));
@@ -542,8 +625,8 @@
       <div class="qcard card mise-card">
         <span class="qtag" style="--qc:#FFB800">Question ${g.i + 1}</span>
         <div class="art">${Emoji.html('1f48e')}</div>
-        <p class="q">Combien tu farotes ?</p>
-        <p class="qind">Tu as <b>${nombre(g.pot)}</b> points en poche</p>
+        <p class="q">${L('Combien tu farotes ?', 'How much do you flex?')}</p>
+        <p class="qind">${L('Tu as <b>' + nombre(g.pot) + '</b> points en poche', 'You hold <b>' + nombre(g.pot) + '</b> points')}</p>
       </div>
       <div class="answers" id="mises">
         ${mises.map((m, i) => `<button class="ans mise" data-act="mise" data-v="${m.v}" style="--d:${150 + i * 80}ms">
@@ -612,7 +695,7 @@
         // le délestage : le courant saute pour de bon, puis on fait les comptes
         const noir = document.createElement('div'); noir.className = 'coupure';
         document.body.appendChild(noir); setTimeout(() => noir.remove(), 1200);
-        const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Le courant a sauté';
+        const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = L('Le courant a sauté', 'The power went out');
         document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
         Sfx.slam(); Fx.shake(app, 8); Feedback.hide(true);
         later(() => go(results), 1400);
@@ -744,7 +827,7 @@
     return { html, count: w };
   }
 
-  const nombre = (n) => Number(n).toLocaleString('fr-FR');
+  const nombre = (n) => Number(n).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR');
   const valeurTxt = (q) => nombre(q.valeur) + (q.unite ? ' ' + q.unite : '');
   const LIBRE = new Set(['anagramme', 'estimation']);   // pas de tuiles : le joueur compose
 
@@ -782,7 +865,7 @@
         <input class="esti-range" id="estiRange" type="range" aria-label="Ton estimation"
           min="${q.min}" max="${q.max}" step="${q.pas}" value="${q.depart}">
         <div class="esti-ends"><span>${nombre(q.min)}</span><span>${nombre(q.max)}</span></div>
-        <button class="btn ok" data-act="estiOk">Je réponds</button>
+        <button class="btn ok" data-act="estiOk">${L('Je réponds', 'Lock it in')}</button>
       </div>`;
     return `
       <div class="answers${DUO_ICON[0][q.mode] ? ' duo' : ''}" id="answers">
@@ -894,13 +977,14 @@
     if (libre) libre.classList.add('locked');
     g.done++;
     g.log.push({ q, pick: -1, ok: false, late: true, libre: !wrap });
-    const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = 'Temps écoulé';
+    const st = document.createElement('div'); st.className = 'stamp-up'; st.textContent = L('Temps écoulé', 'Time’s up');
     document.body.appendChild(st); setTimeout(() => st.remove(), 1300);
     Sfx.slam(); Fx.shake(app, 8);
     miss(null, q, wrap ? [...wrap.children] : null, libre);
   }
 
-  const OK_TITLES = ['Bravo !', 'Parfait !', 'Excellent !', 'Tu gères !', 'Bien vu !'];
+  const OK_TITLES = () => L(['Bravo !', 'Parfait !', 'Excellent !', 'Tu gères !', 'Bien vu !'],
+    ['Nice!', 'Perfect!', 'Excellent!', 'You got it!', 'Well spotted!']);
   const OK_EMOJI = ['1f973', '1f60e', '1f389'];
 
   function answer(btn) {
@@ -955,12 +1039,12 @@
     });
     if (!g.streakRecord && store.bestStreak >= 2 && g.streak === store.bestStreak + 1) {
       g.streakRecord = true;
-      later(() => Fx.achieve({ art: Emoji.html('1f525'), label: 'Nouveau record', title: 'Série de ' + g.streak + ' !', color: '#FF7A1A' }), 400);
+      later(() => Fx.achieve({ art: Emoji.html('1f525'), label: L('Nouveau record', 'New record'), title: L('Série de ', 'Streak of ') + g.streak + ' !', color: '#FF7A1A' }), 400);
     }
     updateHud();
     let wait = 500;
     if (g.streak === 5) { later(powerUp, 300); wait = 1700; }
-    else if (g.streak === 10) { later(() => { Feedback.announce({ title: 'Sans-faute', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451', rays: true }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }, 300); wait = 1700; }
+    else if (g.streak === 10) { later(() => { Feedback.announce({ title: L('Sans-faute', 'Flawless'), sub: L('10 sur 10, légendaire !', '10 out of 10, legendary!'), color: '#A560F0', emoji: '1f451', rays: true }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }, 300); wait = 1700; }
     else if (g.streak >= 3) { later(() => Feedback.combo('COMBO x' + g.streak, ancre), 150); wait = 900; }
     showSheet(true, q, ancre, wait, g.streak < 3);
   }
@@ -998,12 +1082,12 @@
         Fx.flash(); Fx.shake(app, 11); Sfx.zap(); Fx.buzz([30, 20, 60]);
         const c = Fx.center(chip);
         Fx.burst(c.x, c.y, { n: 24, colors: ['#FFC800', '#FFF7B0', '#F77F00'], speed: 380, spread: Math.PI * 2, kind: 'sq', size: 7, grav: 500 });
-        later(() => Feedback.announce({ title: 'Power mode', sub: 'Multiplicateur x5 !', color: '#F77F00', emoji: '26a1', rays: true }), 250);
+        later(() => Feedback.announce({ title: 'Power mode', sub: L('Multiplicateur x5 !', 'x5 multiplier!'), color: '#F77F00', emoji: '26a1', rays: true }), 250);
       },
     });
   }
 
-  const OK_WORDS = ['PARFAIT !', 'EXCELLENT !', 'BIEN VU !', 'BRAVO !'];
+  const OK_WORDS = () => L(['PARFAIT !', 'EXCELLENT !', 'BIEN VU !', 'BRAVO !'], ['PERFECT!', 'EXCELLENT!', 'WELL SPOTTED!', 'NICE ONE!']);
   function showSheet(ok, q, btn, delay = 0, word = true) {
     const g = game;
     revealExtras(q);
@@ -1018,15 +1102,15 @@
       ? `«&nbsp;${esc(q.q).replace(/_{2,}/, `<b>${esc(q.answers[q.correct])}</b>`)}&nbsp;» `
       : q.mode === 'plusmoins'
         ? `${esc(q.ref.label)} : ${esc(q.ref.value)} · ${esc(q.target.label)} : <b>${esc(q.target.value)}</b>. `
-      : q.mode === 'anagramme' ? `Le mot : <b>${esc(q.mot)}</b>. `
-      : q.mode === 'estimation' ? `La vraie valeur : <b>${esc(valeurTxt(q))}</b>. ` : '';
+      : q.mode === 'anagramme' ? `${L('Le mot', 'The word')} : <b>${esc(q.mot)}</b>. `
+      : q.mode === 'estimation' ? `${L('La vraie valeur', 'The real figure')} : <b>${esc(valeurTxt(q))}</b>. ` : '';
     Feedback.show({
       ok,
-      title: ok ? OK_TITLES[Math.floor(Math.random() * OK_TITLES.length)] : g.lives <= 0 ? 'Plus de vies !' : 'Pas tout à fait…',
+      title: ok ? (($t) => $t[Math.floor(Math.random() * $t.length)])(OK_TITLES()) : g.lives <= 0 ? L('Plus de vies !', 'Out of lives!') : L('Pas tout à fait…', 'Not quite…'),
       emoji: ok ? OK_EMOJI[Math.floor(Math.random() * OK_EMOJI.length)] : '1f62c',
-      factHtml: revele + (ok || revele ? '' : `Bonne réponse : <b>${esc(q.answers[q.correct])}</b>. `) + esc(q.fact),
-      btnLabel: last ? 'Voir mon résultat' : 'Continuer',
-      word: !word ? '' : ok ? OK_WORDS[Math.floor(Math.random() * OK_WORDS.length)] : 'RATÉ…',
+      factHtml: revele + (ok || revele ? '' : `${L('Bonne réponse', 'Right answer')} : <b>${esc(q.answers[q.correct])}</b>. `) + esc(q.fact),
+      btnLabel: last ? L('Voir mon résultat', 'See my result') : L('Continuer', 'Continue'),
+      word: !word ? '' : ok ? OK_WORDS()[Math.floor(Math.random() * OK_WORDS().length)] : L('RATÉ…', 'MISSED…'),
       delay,
       anchor: btn,
       card: $('qflip'),
@@ -1065,18 +1149,25 @@
     const lvlE = endless ? (g.correct >= 15 ? 3 : g.correct >= 10 ? 2 : g.correct >= 5 ? 1 : 0) : -1;
     // Chaque format a sa façon de dire bravo, dans sa propre langue.
     const TITRES = {
-      chrono: ['Le courant a sauté', 'Sauvé avant la coupure', 'Rapide comme l’éclair', 'Tu n’as pas vu le noir'],
-      survie: ['Tu descends !', 'Bon passager', 'Habitué de la ligne', 'Chauffeur du gbaka'],
-      maquis: ['On ferme le maquis', 'Bonne soirée', 'Le maquis t’adore', 'Patron du maquis'],
+      chrono: L(['Le courant a sauté', 'Sauvé avant la coupure', 'Rapide comme l’éclair', 'Tu n’as pas vu le noir'],
+        ['The power went out', 'Saved before the cut', 'Quick as lightning', 'You never saw the dark']),
+      survie: L(['Tu descends !', 'Bon passager', 'Habitué de la ligne', 'Chauffeur du gbaka'],
+        ['Off you get!', 'Decent passenger', 'Regular on this line', 'Gbaka driver']),
+      maquis: L(['On ferme le maquis', 'Bonne soirée', 'Le maquis t’adore', 'Patron du maquis'],
+        ['The maquis is closing', 'Good evening out', 'The maquis loves you', 'Owner of the maquis']),
     };
     const title = TITRES[g.mode] ? TITRES[g.mode][lvlE]
-      : farot ? (failed ? 'Poches vides…' : g.pot > POT_DEPART * 4 ? 'Grand farotage !' : g.pot > POT_DEPART ? 'Tu es sorti gagnant' : 'Soirée difficile')
-      : failed ? 'Plus de vies…' : perfect ? 'Sans-faute !' : g.correct >= 7 ? 'Bravo !' : g.correct >= 4 ? 'Pas mal !' : 'Courage !';
-    const sub = g.mode === 'chrono' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} avant la coupure`
-      : g.mode === 'survie' ? `Tu as tenu ${g.correct} arrêt${g.correct > 1 ? 's' : ''}`
-      : g.mode === 'maquis' ? `${g.correct} bonne${g.correct > 1 ? 's' : ''} réponse${g.correct > 1 ? 's' : ''} avant de rentrer`
-      : farot ? (failed ? 'Tu as tout faroté, et tout perdu.' : `Tu repars avec ${nombre(g.pot)} points, partis de ${nombre(POT_DEPART)}.`)
-      : failed ? 'Tu feras mieux la prochaine fois.' : perfect ? 'Tu connais la Côte d’Ivoire par cœur.' : g.correct >= 7 ? 'Belle partie, champion !' : 'Chaque partie t’apprend quelque chose.';
+      : farot ? (failed ? L('Poches vides…', 'Empty pockets…') : g.pot > POT_DEPART * 4 ? L('Grand farotage !', 'Big flex!') : g.pot > POT_DEPART ? L('Tu es sorti gagnant', 'You came out ahead') : L('Soirée difficile', 'Rough night'))
+      : failed ? L('Plus de vies…', 'Out of lives…') : perfect ? L('Sans-faute !', 'Flawless!') : g.correct >= 7 ? L('Bravo !', 'Nice work!') : g.correct >= 4 ? L('Pas mal !', 'Not bad!') : L('Courage !', 'Keep going!');
+    const pl = g.correct > 1 ? 's' : '';
+    const sub = g.mode === 'chrono' ? L(`${g.correct} bonne${pl} réponse${pl} avant la coupure`, `${g.correct} right answer${pl} before the cut`)
+      : g.mode === 'survie' ? L(`Tu as tenu ${g.correct} arrêt${pl}`, `You lasted ${g.correct} stop${pl}`)
+      : g.mode === 'maquis' ? L(`${g.correct} bonne${pl} réponse${pl} avant de rentrer`, `${g.correct} right answer${pl} before heading home`)
+      : farot ? (failed ? L('Tu as tout faroté, et tout perdu.', 'You flexed it all, and lost it all.')
+        : L(`Tu repars avec ${nombre(g.pot)} points, partis de ${nombre(POT_DEPART)}.`, `You leave with ${nombre(g.pot)} points, from ${nombre(POT_DEPART)}.`))
+      : failed ? L('Tu feras mieux la prochaine fois.', 'You will do better next time.')
+      : perfect ? L('Tu connais la Côte d’Ivoire par cœur.', 'You know Côte d’Ivoire by heart.')
+      : g.correct >= 7 ? L('Belle partie, champion !', 'Great game, champion!') : L('Chaque partie t’apprend quelque chose.', 'Every game teaches you something.');
     const em = endless ? ['1f62c', '1f60e', '1f973', '1f3c6'][lvlE] : farot ? (failed ? '1f62c' : '1f48e') : failed ? '1f62c' : perfect ? '1f3c6' : g.correct >= 7 ? '1f973' : g.correct >= 4 ? '1f60e' : '1f4a1';
     const tone = endless ? ['#F77F00', '#1CB0F6', '#58CC02', '#A560F0'][lvlE] : failed ? '#FF4B4B' : perfect ? '#A560F0' : g.correct >= 7 ? '#58CC02' : g.correct >= 4 ? '#1CB0F6' : '#F77F00';
     const pct = Math.round((g.correct / Math.max(1, g.done)) * 100);
@@ -1093,27 +1184,27 @@
         <div class="rz-hero" style="--i:0"><span class="rz-rays"></span>
           <div class="em">${Emoji.html(em)}</div><h2>${title}</h2><p>${sub}</p></div>
         <div class="rz-score card" style="--i:1">
-          ${record ? '<span class="record">Nouveau record !</span>' : ''}
+          ${record ? `<span class="record">${L('Nouveau record !', 'New record!')}</span>` : ''}
           <div class="rz-stars">${[0, 1, 2].map((k) => starSvg(k < nStars, k)).join('')}</div>
-          <div class="rz-val"><span id="scoreN">0</span><small>${endless ? (score > 1 ? 'bonnes réponses' : 'bonne réponse') : 'points'}</small></div>
+          <div class="rz-val"><span id="scoreN">0</span><small>${endless ? plur(score, 'bonne réponse', 'bonnes réponses', 'right answer', 'right answers') : 'points'}</small></div>
           <div class="rz-chips">
             <span style="--c:#FFB800"><b data-v="${g.xp}" data-f="+">+0</b> XP</span>
-            <span style="--c:#1CB0F6"><b data-v="${pct}" data-f="%">0%</b> justes</span>
-            <span style="--c:#FF7A1A"><b data-v="${g.bestStreak}" data-f="x">x0</b> série</span>
+            <span style="--c:#1CB0F6"><b data-v="${pct}" data-f="%">0%</b> ${L('justes', 'right')}</span>
+            <span style="--c:#FF7A1A"><b data-v="${g.bestStreak}" data-f="x">x0</b> ${L('série', 'streak')}</span>
           </div>
         </div>
         <div class="rz-recap card" style="--i:2">
-          <div class="rz-h"><b>Tes réponses</b><span>${g.correct} bonne${g.correct > 1 ? 's' : ''} · touche pour revoir</span></div>
+          <div class="rz-h"><b>${L('Tes réponses', 'Your answers')}</b><span>${g.correct} ${L('bonne' + (g.correct > 1 ? 's' : '') + ' · touche pour revoir', 'right · tap to review')}</span></div>
           <div class="rz-dots">${dots}</div>
         </div>
         ${levelBar(xpBefore, 'resLvl')}
         <div class="res-cta" style="--i:4">
           <button class="rz-chest" data-act="chest" style="--rc:${RAR[g.chest]}">
             <span class="rc-art">${Art.chest}</span>
-            <span class="rc-txt"><small>Récompense</small><b>Coffre ${rr.label.toLowerCase()}</b><span>Touche pour l’ouvrir</span></span>
+            <span class="rc-txt"><small>${L('Récompense', 'Reward')}</small><b>${L('Coffre ', '')}${tr(rr, 'label').toLowerCase()}${L('', ' chest')}</b><span>${L('Touche pour l’ouvrir', 'Tap to open it')}</span></span>
             <span class="rc-go">${Art.icons.next}</span>
           </button>
-          <div class="row"><button class="btn ghost" data-act="replay">Rejouer</button><button class="btn ghost" data-act="home">Accueil</button></div>
+          <div class="row"><button class="btn ghost" data-act="replay">${L('Rejouer', 'Play again')}</button><button class="btn ghost" data-act="home">${L('Accueil', 'Home')}</button></div>
         </div>
       </section>`, 'results');
     if (perfect) { Fx.flash('cyan-flash', 950); Fx.comet(); }
@@ -1124,7 +1215,8 @@
       st.classList.add('pop'); Sfx.note(k * 2); Fx.buzz(15);
       const r = Fx.center(st); Fx.burst(r.x, r.y, { n: 14, speed: 300, size: 9, spread: Math.PI * 2, grav: 250, kind: 'star', colors: ['#FFC800', '#FFFFFF'] });
     }, 900 + k * 350));
-    if (record) later(() => Fx.achieve({ art: Emoji.html('1f3c6'), label: 'Nouveau record', title: nombre(score) + (endless ? (g.mode === 'chrono' ? ' avant la coupure' : ' bonnes réponses') : ' points'), color: '#FFC800' }), 1900);
+    if (record) later(() => Fx.achieve({ art: Emoji.html('1f3c6'), label: L('Nouveau record', 'New record'),
+      title: nombre(score) + (endless ? (g.mode === 'chrono' ? L(' avant la coupure', ' before the cut') : L(' bonnes réponses', ' right answers')) : ' points'), color: '#FFC800' }), 1900);
     document.querySelectorAll('.rz-chips b').forEach((b, k) => later(() => {
       const f = b.dataset.f;
       Fx.countUp(b, +b.dataset.v, { dur: 700, fmt: (n) => (f === '%' ? n + '%' : f + n) });
@@ -1141,7 +1233,7 @@
     if (game && !fromLab) game.chest = null;
     mount(`
       <section class="screen screen-chest">
-        <div class="head"><button class="icon-btn" data-act="home" aria-label="Fermer">${Art.icons.close}</button><h2 class="h2">Ton coffre</h2></div>
+        <div class="head"><button class="icon-btn" data-act="home" aria-label="${L('Fermer', 'Close')}">${Art.icons.close}</button><h2 class="h2">${L('Ton coffre', 'Your chest')}</h2></div>
         <div class="chest-stage">
           <div id="revealSlot"></div>
           <div class="chest-box" id="chestBox" style="--rc:${RAR[rarity]}">
@@ -1149,7 +1241,7 @@
             <button class="chest idle" id="chest" data-act="chestTap" aria-label="Ouvrir le coffre">${Art.chest}</button>
           </div>
           <div class="pips" id="pips"><i></i><i></i><i></i></div>
-          <p class="tap-hint" id="hint">Tape 3 fois pour l’ouvrir !</p>
+          <p class="tap-hint" id="hint">${L('Tape 3 fois pour l’ouvrir !', 'Tap 3 times to open it!')}</p>
         </div>
         <div class="res-cta" id="chestActions" style="visibility:hidden">
           <div class="row"><button class="btn ghost" data-act="collection">Collection</button>
@@ -1184,9 +1276,9 @@
   function badgeCard(b, { isNew, count } = {}) {
     const r = RARITY[b.rarity];
     return `<div class="reveal card" style="--rc:${RAR[b.rarity]}">
-      ${isNew ? '<span class="newtag">Nouveau !</span>' : ''}
+      ${isNew ? `<span class="newtag">${L('Nouveau !', 'New!')}</span>` : ''}
       <div class="medal">${Art.render(b.art)}</div>
-      <div><span class="rtag ${b.rarity === 'legendary' ? 'dark' : ''}">${r.label}</span><h3>${esc(b.name)}</h3><p>${esc(b.desc)}</p>
+      <div><span class="rtag ${b.rarity === 'legendary' ? 'dark' : ''}">${tr(r, 'label')}</span><h3>${esc(tr(b, 'name'))}</h3><p>${esc(tr(b, 'desc'))}</p>
       ${count > 1 ? `<p style="margin-top:4px">Tu l’as ${count} fois</p>` : ''}</div>
     </div>`;
   }
@@ -1202,8 +1294,8 @@
         <div class="bd-medal">${Art.render(b.art)}</div>
       </div>
       <span class="rtag ${b.rarity === 'legendary' || b.rarity === 'common' ? 'dark' : ''}">${r.label}</span>
-      <h3 class="bd-name">${esc(b.name)}</h3>
-      <p class="bd-desc">${esc(b.desc)}</p>
+      <h3 class="bd-name">${esc(tr(b, 'name'))}</h3>
+      <p class="bd-desc">${esc(tr(b, 'desc'))}</p>
       <div class="bd-stats">
         <div><b>${n}</b><span>${n > 1 ? 'exemplaires' : 'exemplaire'}</span></div>
         <div><span class="bd-stars">${stars}</span><span>coffre ${r.label.toLowerCase()}</span></div>
@@ -1221,43 +1313,46 @@
     scan(slot);
     $('chestBox').classList.add('small');
     later(() => { Fx.sparkles(slot.firstElementChild, { n: 14, colors: [RAR[s.rarity], '#FFFFFF', '#FFC800'] }); Sfx.pop(); if (isNew) Sfx.stamp(); }, 450);
-    if (isNew) later(() => Fx.achieve({ art: Art.render(s.badge.art), label: 'Succès débloqué', title: s.badge.name, color: RAR[s.rarity] }), 900);
+    if (isNew) later(() => Fx.achieve({ art: Art.render(s.badge.art), label: L('Succès débloqué', 'Achievement unlocked'), title: tr(s.badge, 'name'), color: RAR[s.rarity] }), 900);
     $('chestActions').style.visibility = 'visible';
   }
 
   // ---------- collection ----------
   function collection() {
     const owned = BADGES.filter((b) => store.badges[b.id]).length, total = BADGES.length;
-    const order = ['legendary', 'epic', 'rare', 'common'];
+    const order = ['mythic', 'legendary', 'epic', 'rare', 'common', 'base'];
     const C = 2 * Math.PI * 34;
     const dots = (r) => BADGES.filter((b) => b.rarity === r).map((b) => `<i class="${store.badges[b.id] ? 'on' : ''}"></i>`).join('');
     const sections = order.map((r, si) => {
       const list = BADGES.filter((b) => b.rarity === r);
       const cells = list.map((b, i) => {
-        const n = store.badges[b.id] || 0, k = si * 4 + i;
+        const n = store.badges[b.id] || 0, k = si * 6 + i;
         if (!n) return `<button class="badge locked" data-act="mystery" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
           <div class="art myst">${Art.mystery}</div><div class="nm">???</div></button>`;
         return `<button class="badge got ${r}" data-act="badge" data-id="${b.id}" style="--rc:${RAR[r]};--i:${k}">
-          ${n > 1 ? `<span class="cnt">x${n}</span>` : ''}<div class="art">${Art.render(b.art)}</div><div class="nm">${esc(b.name)}</div></button>`;
+          ${n > 1 ? `<span class="cnt">x${n}</span>` : ''}<div class="art">${Art.render(b.art)}</div><div class="nm">${esc(tr(b, 'name'))}</div></button>`;
       }).join('');
       return `<div class="coll-sec" style="--rc:${RAR[r]};--i:${si + 2}">
-        <div class="sec-head"><span class="rpill">${RARITY[r].label}</span><span class="rdots">${dots(r)}</span></div>
+        <div class="sec-head"><span class="rpill">${tr(RARITY[r], 'label')}</span><span class="rdots">${dots(r)}</span></div>
         <div class="coll-grid">${cells}</div></div>`;
     }).join('');
     mount(`
       <section class="screen screen-coll has-nav">
-        <div class="head"><h2 class="h2">Ma collection</h2></div>
+        <div class="head"><h2 class="h2">${L('Ma collection', 'My collection')}</h2></div>
         <div class="coll-head card" style="--i:1">
           <div class="cring"><svg viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="34"/><circle class="fg" cx="40" cy="40" r="34" stroke-dasharray="${C}" stroke-dashoffset="${C}" style="--off:${C * (1 - owned / total)}"/></svg>
-            <div class="cnum"><b>${owned}</b><span>${owned > 1 ? 'badges' : 'badge'}</span></div></div>
+            <div class="cnum"><b>${owned}</b><span>${plur(owned, 'badge', 'badges', 'badge', 'badges')}</span></div></div>
           <div class="grow">
-            <strong>${owned === total ? 'Collection complète !' : owned ? 'Ta vitrine prend forme' : 'Ta vitrine est vide'}</strong>
-            <span class="mut">${owned === total ? 'Tu es une légende.' : 'Encore ' + (total - owned) + ' à découvrir dans les coffres'}</span>
-            <div class="rsum">${order.map((r) => `<span style="--rc:${RAR[r]}"><em></em>${RARITY[r].label.toLowerCase()}<span class="rdots">${dots(r)}</span></span>`).join('')}</div>
+            <strong>${owned === total ? L('Collection complète !', 'Collection complete!') : owned ? L('Ta vitrine prend forme', 'Your shelf is filling up') : L('Ta vitrine est vide', 'Your shelf is empty')}</strong>
+            <span class="mut">${owned === total ? L('Tu es une légende.', 'You are a legend.') : L('Encore ' + (total - owned) + ' à découvrir dans les coffres', (total - owned) + ' more to find in the chests')}</span>
+            <div class="rsum">${order.map((r) => {
+              const l = BADGES.filter((b) => b.rarity === r);
+              return `<span style="--rc:${RAR[r]}"><em></em><b>${tr(RARITY[r], 'label').toLowerCase()}</b><i>${l.filter((b) => store.badges[b.id]).length}/${l.length}</i></span>`;
+            }).join('')}</div>
           </div>
         </div>
         ${sections}
-        <button class="btn big" data-act="play" style="margin-top:6px">Gagner des badges</button>
+        <button class="btn big" data-act="play" style="margin-top:6px">${L('Gagner des badges', 'Win badges')}</button>
       </section>`, 'collection');
   }
 
@@ -1269,28 +1364,28 @@
     const lv = levelInfo(store.totalXp);
     mount(`
       <section class="screen screen-lab">
-        <div class="head"><button class="icon-btn" data-act="home" aria-label="Retour">${Art.icons.back}</button><h2 class="h2">Labo secret</h2></div>
+        <div class="head"><button class="icon-btn" data-act="home" aria-label="${L('Retour', 'Back')}">${Art.icons.back}</button><h2 class="h2">${L('Labo secret', 'Secret lab')}</h2></div>
         <div class="lab">
-          <div class="lab-card card"><h3>Apparence</h3>
-            <div class="lab-row"><button class="btn small ghost" data-act="setTheme" data-v="light">Clair</button>
-              <button class="btn small ghost" data-act="setTheme" data-v="dark">Sombre</button><button class="btn small ghost" data-act="setTheme" data-v="">Système</button></div></div>
-          <div class="lab-card card"><h3>XP et niveau</h3><p class="mut" id="labXp">${store.totalXp} XP · niveau ${lv.level}</p>
+          <div class="lab-card card"><h3>${L('Apparence', 'Appearance')}</h3>
+            <div class="lab-row"><button class="btn small ghost" data-act="setTheme" data-v="light">${L('Clair', 'Light')}</button>
+              <button class="btn small ghost" data-act="setTheme" data-v="dark">${L('Sombre', 'Dark')}</button><button class="btn small ghost" data-act="setTheme" data-v="">${L('Système', 'System')}</button></div></div>
+          <div class="lab-card card"><h3>${L('XP et niveau', 'XP and level')}</h3><p class="mut" id="labXp">${store.totalXp} XP · ${L('niveau', 'level')} ${lv.level}</p>
             <div class="lab-row"><button class="btn small ghost" data-act="labXp" data-v="50">+50</button><button class="btn small ghost" data-act="labXp" data-v="500">+500</button>
-              <button class="btn small ghost" data-act="labXp" data-v="0">Remettre à 0</button></div></div>
-          <div class="lab-card card"><h3>Vies au départ</h3>
+              <button class="btn small ghost" data-act="labXp" data-v="0">${L('Remettre à 0', 'Reset to 0')}</button></div></div>
+          <div class="lab-card card"><h3>${L('Vies au départ', 'Starting lives')}</h3>
             <div class="lab-row"><input type="range" min="1" max="5" value="${store.startLives}" id="labLives"><output id="labLivesOut">${store.startLives}</output></div></div>
-          <div class="lab-card card"><h3>Cœurs</h3><div class="hearts" id="labHearts">${Art.heart(0)}${Art.heart(1)}${Art.heart(2)}</div>
-            <div class="lab-row"><button class="btn small red" data-act="labHurt">Perdre</button><button class="btn small ok" data-act="labHeal">Regagner</button></div></div>
+          <div class="lab-card card"><h3>${L('Cœurs', 'Hearts')}</h3><div class="hearts" id="labHearts">${Art.heart(0)}${Art.heart(1)}${Art.heart(2)}</div>
+            <div class="lab-row"><button class="btn small red" data-act="labHurt">${L('Perdre', 'Lose one')}</button><button class="btn small ok" data-act="labHeal">${L('Regagner', 'Get one back')}</button></div></div>
           <div class="lab-card card"><h3>Combos</h3>
-            <div class="lab-row"><button class="btn small y" data-act="labCombo" data-v="3">x3</button><button class="btn small" data-act="labCombo" data-v="5">x5 éclair</button>
+            <div class="lab-row"><button class="btn small y" data-act="labCombo" data-v="3">x3</button><button class="btn small" data-act="labCombo" data-v="5">${L('x5 éclair', 'x5 bolt')}</button>
               <button class="btn small violet" data-act="labCombo" data-v="10">x10</button></div></div>
-          <div class="lab-card card"><h3>Coffre</h3>
-            <div class="lab-row">${Object.keys(RARITY).map((r) => `<button class="btn small" style="--c:${RAR[r]};--cd:color-mix(in srgb,${RAR[r]} 70%,#000)" data-act="labChest" data-v="${r}">${RARITY[r].label}</button>`).join('')}</div></div>
-          <div class="lab-card card"><h3>Effets</h3>
-            <div class="lab-row"><button class="btn small ghost" data-act="labCurtain">Rideau</button><button class="btn small ghost" data-act="labConfetti">Confettis</button>
-              <button class="btn small ghost" data-act="labPerfect">Flash sans-faute</button></div></div>
-          <div class="lab-card card"><h3>Tout effacer</h3><p class="mut">Supprime le score, l’XP, les étoiles et les badges de cet appareil.</p>
-            <button class="btn small red" data-act="labReset">Réinitialiser</button></div>
+          <div class="lab-card card"><h3>${L('Coffre', 'Chest')}</h3>
+            <div class="lab-row">${Object.keys(RARITY).map((r) => `<button class="btn small" style="--c:${RAR[r]};--cd:color-mix(in srgb,${RAR[r]} 70%,#000)" data-act="labChest" data-v="${r}">${tr(RARITY[r], 'label')}</button>`).join('')}</div></div>
+          <div class="lab-card card"><h3>${L('Effets', 'Effects')}</h3>
+            <div class="lab-row"><button class="btn small ghost" data-act="labCurtain">${L('Rideau', 'Curtain')}</button><button class="btn small ghost" data-act="labConfetti">${L('Confettis', 'Confetti')}</button>
+              <button class="btn small ghost" data-act="labPerfect">${L('Flash sans-faute', 'Flawless flash')}</button></div></div>
+          <div class="lab-card card"><h3>${L('Tout effacer', 'Erase everything')}</h3><p class="mut">${L('Supprime le score, l’XP, les étoiles et les badges de cet appareil.', 'Removes the score, XP, stars and badges from this device.')}</p>
+            <button class="btn small red" data-act="labReset">${L('Réinitialiser', 'Reset')}</button></div>
         </div>
       </section>`, 'lab');
     const lives = $('labLives');
@@ -1301,14 +1396,24 @@
   }
 
   // ---------- actions ----------
+  function changeLang(v) {
+    if (v === lang) return;
+    lang = v; store.lang = v; save(); applyLang();
+    navEl.innerHTML = navHtml(); pillAt = null; scan(navEl);
+    const ecran = screen;
+    const refaire = { home, cats: categories, collection, profile, lab }[ecran];
+    if (refaire) refaire(); else home();
+    Sfx.pop();
+  }
+
   let logoTaps = 0, logoTimer = 0;
   const actions = {
     play: () => tab(categories, 'cats'),
     stat: (t) => {
       const k = t.dataset.k;
       if (k === 'stars') {
-        const rows = CATEGORIES.map((c) => `<button class="srow2" data-r="ok" data-cat="${c.id}" style="--cc:${c.color}"><span class="sa">${Art.render(c.art)}</span><span class="grow">${esc(c.name)}</span>${Art.stars(store.catStars[c.id] || 0)}</button>`).join('');
-        const m = dialog({ body: `<div class="sl-head">${Emoji.html('2b50')}<div><h3>${totalStars()} ${totalStars() > 1 ? 'étoiles' : 'étoile'}</h3><p>Jusqu’à 3 par thème. Touche un thème pour jouer.</p></div></div><div class="starlist">${rows}</div>`, cancel: { label: 'Fermer', cls: 'mut' } });
+        const rows = CATEGORIES.map((c) => `<button class="srow2" data-r="ok" data-cat="${c.id}" style="--cc:${c.color}"><span class="sa">${Art.render(c.art)}</span><span class="grow">${esc(tr(c, 'name'))}</span>${Art.stars(store.catStars[c.id] || 0)}</button>`).join('');
+        const m = dialog({ body: `<div class="sl-head">${Emoji.html('2b50')}<div><h3>${totalStars()} ${plur(totalStars(), 'étoile', 'étoiles', 'star', 'stars')}</h3><p>${L('Jusqu’à 3 par thème. Touche un thème pour jouer.', 'Up to 3 per topic. Tap a topic to play.')}</p></div></div><div class="starlist">${rows}</div>`, cancel: { label: L('Fermer', 'Close'), cls: 'mut' } });
         document.querySelectorAll('.starlist [data-cat]').forEach((b) => b.addEventListener('click', () => setTimeout(() => go(quiz, b.dataset.cat), 220)));
         return m;
       }
@@ -1316,9 +1421,9 @@
       dialog({
         center: true,
         emoji: streak ? '1f525' : '1f3c6',
-        title: streak ? `${store.bestStreak} d’affilée` : `${store.bestScore} points`,
-        text: streak ? 'Ta meilleure série de bonnes réponses sans te tromper.' : 'Ton meilleur score sur une partie.',
-        ok: { label: streak ? 'Battre ma série' : 'Battre mon record' }, cancel: { label: 'Plus tard', cls: 'mut' },
+        title: streak ? L(`${store.bestStreak} d’affilée`, `${store.bestStreak} in a row`) : `${nombre(store.bestScore)} points`,
+        text: streak ? L('Ta meilleure série de bonnes réponses sans te tromper.', 'Your longest run of right answers without a slip.') : L('Ton meilleur score sur une partie.', 'Your best score in a single game.'),
+        ok: { label: streak ? L('Battre ma série', 'Beat my streak') : L('Battre mon record', 'Beat my record') }, cancel: { label: L('Plus tard', 'Later'), cls: 'mut' },
       }).then((go2) => { if (go2) go(categories); });
     },
     home: () => tab(home, 'home'),
@@ -1340,11 +1445,11 @@
       // Pour une réponse composée ou estimée, il n'y a pas de tuiles à relire :
       // on montre ce que le joueur a donné, puis ce qu'il fallait.
       const rows = l.libre
-        ? `${l.saisie ? `<div class="rc-ans ${l.ok ? 'ok' : 'ko'}"><span class="lt">Toi</span>${esc(l.saisie)}</div>` : ''}
+        ? `${l.saisie ? `<div class="rc-ans ${l.ok ? 'ok' : 'ko'}"><span class="lt">${L('Toi', 'You')}</span>${esc(l.saisie)}</div>` : ''}
            <div class="rc-ans ok"><span class="lt">Vrai</span>${esc(q.mode === 'estimation' ? valeurTxt(q) : q.answers[q.correct])}</div>`
         : q.answers.map((a, k) => `<div class="rc-ans ${k === q.correct ? 'ok' : k === l.pick ? 'ko' : ''}"><span class="lt">${'ABCD'[k]}</span>${esc(a)}</div>`).join('');
       const tag = MODE_TAG[q.mode];
-      dialog({ center: true, body: `<div class="recap"><span class="rtag" style="--rc:${l.ok ? 'var(--ok)' : 'var(--red)'}">Question ${+t.dataset.k + 1} · ${l.ok ? 'Bien joué' : l.late ? 'Temps écoulé' : 'Raté'}</span>
+      dialog({ center: true, body: `<div class="recap"><span class="rtag" style="--rc:${l.ok ? 'var(--ok)' : 'var(--red)'}">Question ${+t.dataset.k + 1} · ${l.ok ? L('Bien joué', 'Well played') : l.late ? L('Temps écoulé', 'Time’s up') : L('Raté', 'Missed')}</span>
         <h3>${esc(q.q.replace(/_{2,}/, '…'))}</h3>${tag ? `<span class="rc-mode" style="--qc:${tag.color}">${esc(tag.label)}</span>` : ''}
         <div class="rc-list">${rows}</div><p>${esc(q.fact)}</p></div>`, ok: { label: 'Compris' } });
     },
@@ -1353,10 +1458,10 @@
       // Au maquis, personne ne t'oblige à rester : on sort, et la soirée est comptée.
       const maquis = game && game.mode === 'maquis' && game.done > 0;
       const stay = await dialog({ emoji: maquis ? '1f357' : '1f97a',
-        title: maquis ? 'Tu rentres ?' : 'Tu pars déjà ?',
-        text: maquis ? 'Ta soirée est comptée : tu gardes tes points.' : 'Ta progression sera perdue.', row: true,
-        ok: { label: maquis ? 'Rester encore' : 'Continuer', cls: 'ok' },
-        cancel: { label: maquis ? 'Rentrer' : 'Quitter', cls: 'red', btn: true } });
+        title: maquis ? L('Tu rentres ?', 'Heading home?') : L('Tu pars déjà ?', 'Leaving already?'),
+        text: maquis ? L('Ta soirée est comptée : tu gardes tes points.', 'Your night counts: you keep your points.') : L('Ta progression sera perdue.', 'Your progress will be lost.'), row: true,
+        ok: { label: maquis ? L('Rester encore', 'Stay a bit') : L('Continuer', 'Continue'), cls: 'ok' },
+        cancel: { label: maquis ? L('Rentrer', 'Head home') : L('Quitter', 'Quit'), cls: 'red', btn: true } });
       if (stay === false) {
         if (maquis) { game.over = true; stopTimer(); go(results); }
         else go(home);
@@ -1371,13 +1476,15 @@
     next,
     dayflame: () => {
       const { n, state } = dayState();
-      const paliers = Flame.TIERS.map((t) => `<div class="df-tier ${n >= t.at ? 'got' : ''}" style="--tc:${t.ink}"><b>${t.at} jours</b><span>${t.name}</span></div>`).join('');
+      const paliers = Flame.TIERS.map((t) => `<div class="df-tier ${n >= t.at ? 'got' : ''}" style="--tc:${t.ink}"><b>${t.at} ${L('jours', 'days')}</b><span>${L(t.name, t.en)}</span></div>`).join('');
       const best = store.bestDayStreak || 0;
-      dialog({ center: true, emoji: '1f525', title: state === 'on' ? (n > 1 ? n + ' jours d’affilée' : 'Série lancée') : state === 'risk' ? 'Série en danger' : 'Pas encore de série',
-        text: (state === 'risk' ? 'Tu as joué hier. Une partie aujourd’hui et elle repart.' : 'Une partie par jour, et la flamme change de couleur à chaque palier.')
-          + ' Ton record : ' + best + ' jour' + (best > 1 ? 's' : '') + '.',
+      dialog({ center: true, emoji: '1f525',
+        title: state === 'on' ? (n > 1 ? n + L(' jours d’affilée', ' days in a row') : L('Série lancée', 'Streak started')) : state === 'risk' ? L('Série en danger', 'Streak at risk') : L('Pas encore de série', 'No streak yet'),
+        text: (state === 'risk' ? L('Tu as joué hier. Une partie aujourd’hui et elle repart.', 'You played yesterday. One game today and it carries on.')
+          : L('Une partie par jour, et la flamme change de couleur à chaque palier.', 'One game a day, and the flame changes colour at every tier.'))
+          + L(' Ton record : ' + best + ' jour' + (best > 1 ? 's' : '') + '.', ' Your best: ' + best + ' day' + (best > 1 ? 's' : '') + '.'),
         body: `<div class="df-tiers">${paliers}</div>`,
-        ok: { label: state === 'on' ? 'Rejouer' : 'Jouer maintenant' }, cancel: { label: 'Plus tard', cls: 'mut' } }).then((yes) => { if (yes) go(categories); });
+        ok: { label: state === 'on' ? L('Rejouer', 'Play again') : L('Jouer maintenant', 'Play now') }, cancel: { label: L('Plus tard', 'Later'), cls: 'mut' } }).then((yes) => { if (yes) go(categories); });
     },
     chest: () => { if (game && game.chest) go(chest, game.chest); else go(categories); },
     chestTap,
@@ -1385,8 +1492,10 @@
       const b = BADGES.find((x) => x.id === t.dataset.id), r = RARITY[b.rarity];
       Sfx.soft();
       dialog({ center: true, body: `<div class="mystery" style="--rc:${RAR[b.rarity]}"><div class="art myst">${Art.mystery}</div><span class="rtag" style="--rc:${RAR[b.rarity]}">${r.label}</span></div>`,
-        title: 'Badge mystère', text: b.rarity === 'common' ? 'Il se cache dans n’importe quel coffre.' : 'Il se cache dans un coffre ' + r.label.toLowerCase() + '. Vise un sans-faute !',
-        ok: { label: 'Jouer pour le gagner', cls: '' }, cancel: { label: 'Plus tard', cls: 'mut' } }).then((go2) => { if (go2) go(categories); });
+        title: L('Badge mystère', 'Mystery badge'),
+        text: b.rarity === 'base' || b.rarity === 'common' ? L('Il se cache dans n’importe quel coffre.', 'It hides in any chest at all.')
+          : L('Il se cache dans un coffre ' + tr(r, 'label').toLowerCase() + '. Vise un sans-faute !', 'It hides in a ' + tr(r, 'label').toLowerCase() + ' chest. Go for a flawless run!'),
+        ok: { label: L('Jouer pour le gagner', 'Play to win it'), cls: '' }, cancel: { label: L('Plus tard', 'Later'), cls: 'mut' } }).then((go2) => { if (go2) go(categories); });
     },
     badge: (t) => {
       const b = BADGES.find((x) => x.id === t.dataset.id);
@@ -1395,6 +1504,10 @@
     sound: (t) => { store.sound = !store.sound; Sfx.enabled = store.sound; save(); const g = t.querySelector('.tog'); if (g) g.classList.toggle('on', store.sound); else t.innerHTML = store.sound ? Art.icons.soundOn : Art.icons.soundOff; },
     theme: (t) => { store.theme = currentTheme() === 'dark' ? 'light' : 'dark'; save(); applyTheme(); const g = t.querySelector('.tog'); if (g) g.classList.toggle('on', currentTheme() === 'dark'); else t.innerHTML = currentTheme() === 'dark' ? Art.icons.sun : Art.icons.moon; },
     setTheme: (t) => { store.theme = t.dataset.v || null; save(); applyTheme(); },
+    // Changer de langue retrace l'écran courant et la barre du bas : tout est en mémoire,
+    // rien à recharger. La langue choisie est gardée, elle ne suit plus le téléphone.
+    setLang: (t) => { changeLang(t.dataset.v); },
+    langToggle: () => { changeLang(lang === 'fr' ? 'en' : 'fr'); },
     logo: () => {
       logoTaps++; clearTimeout(logoTimer);
       logoTimer = setTimeout(() => { logoTaps = 0; }, 1500);
@@ -1424,16 +1537,17 @@
       const n = +t.dataset.v;
       Sfx.streak(n);
       if (n === 3) Feedback.combo('COMBO x3', t);
-      else if (n === 5) Fx.bolt(t, { onHit: () => { Fx.flash(); Fx.shake(app, 11); Sfx.zap(); Fx.buzz([30, 20, 60]); Feedback.announce({ title: 'Power mode', sub: 'Multiplicateur x5 !', color: '#F77F00', emoji: '26a1', rays: true }); } });
-      else { Feedback.announce({ title: 'Perfect run', sub: '10 sur 10, légendaire !', color: '#A560F0', emoji: '1f451' }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }
+      else if (n === 5) Fx.bolt(t, { onHit: () => { Fx.flash(); Fx.shake(app, 11); Sfx.zap(); Fx.buzz([30, 20, 60]); Feedback.announce({ title: 'Power mode', sub: L('Multiplicateur x5 !', 'x5 multiplier!'), color: '#F77F00', emoji: '26a1', rays: true }); } });
+      else { Feedback.announce({ title: 'Perfect run', sub: L('10 sur 10, légendaire !', '10 out of 10, legendary!'), color: '#A560F0', emoji: '1f451' }); Sfx.slam(); Fx.burst(innerWidth / 2, innerHeight * 0.35, { n: 70, speed: 700 }); }
     },
     labChest: (t) => go(chest, t.dataset.v, true),
     labCurtain: () => go(lab),
     labConfetti: () => { Fx.burst(innerWidth / 2, innerHeight * 0.6, { n: 90, speed: 800 }); Sfx.fanfare(); },
     labPerfect: () => { Fx.flash('cyan-flash', 950); Fx.comet(); Sfx.fanfare(); },
     labReset: async () => {
-      const okReset = await dialog({ emoji: '1f62c', title: 'Tout effacer ?', text: 'Ton score, ton XP, tes étoiles et tes badges seront supprimés de cet appareil.',
-        ok: { label: 'Tout effacer', cls: 'red' }, cancel: { label: 'Annuler', cls: 'mut' } });
+      const okReset = await dialog({ emoji: '1f62c', title: L('Tout effacer ?', 'Erase everything?'),
+        text: L('Ton score, ton XP, tes étoiles et tes badges seront supprimés de cet appareil.', 'Your score, XP, stars and badges will be removed from this device.'),
+        ok: { label: L('Tout effacer', 'Erase everything'), cls: 'red' }, cancel: { label: L('Annuler', 'Cancel'), cls: 'mut' } });
       if (!okReset) return;
       store = { ...DEFAULT, sound: store.sound, theme: store.theme, badges: {}, catStars: {}, seen: {}, playedDays: [] }; save(); Sfx.lose(); go(home);
     },

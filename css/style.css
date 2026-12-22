@@ -417,10 +417,12 @@ svg{display:block}
 .coll-head .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .coll-head strong{font-family:var(--title);font-weight:400;font-size:20px;line-height:1.1}
 .coll-head .mut{font-weight:800;font-size:13px;line-height:1.3}
-.rsum{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:6px}
-.rsum>span{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:900;color:var(--mut)}
-.rsum em{width:8px;height:8px;border-radius:50%;background:var(--rc);flex:none}
-.rsum .rdots{margin-left:auto}
+/* six paliers de six badges : la ligne doit tenir dans la carte, dots compris */
+.rsum{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:6px;min-width:0}
+.rsum>span{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:900;color:var(--mut);min-width:0}
+.rsum em{width:7px;height:7px;border-radius:50%;background:var(--rc);flex:none}
+.rsum b{font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsum i{margin-left:auto;flex:none;font-style:normal;font-weight:900;color:var(--rc)}
 .rdots{display:inline-flex;gap:3px}
 .rdots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
 .rdots i.on{background:var(--rc);box-shadow:0 0 6px var(--rc)}
@@ -1046,3 +1048,65 @@ svg{display:block}
 .m-txt span{white-space:normal;overflow:visible;text-overflow:clip;font-size:12.5px;line-height:1.2}
 /* la barre du bas flotte au-dessus : l'accueil lui laisse la place */
 .screen-home{padding-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 86px)}
+
+/* ================= En-têtes collés et fondu du bas ================= */
+/* L'en-tête ne part plus avec le défilement : il reste en haut, et le contenu
+   passe dessous. Les marges négatives lui rendent toute la largeur, sinon on
+   verrait le contenu défiler dans les 16 px de gouttière. */
+.screen>.head,.screen>.hud-top{position:sticky;top:0;z-index:30;
+  margin:0 -16px;padding:4px 16px 10px;background:var(--bg)}
+.screen>.head::after,.screen>.hud-top::after{content:'';position:absolute;left:0;right:0;top:100%;height:18px;
+  background:linear-gradient(var(--bg),transparent);pointer-events:none}
+/* collé en haut, l'en-tête n'a plus besoin de son animation d'entrée */
+.screen>.head,.screen>.hud-top{animation:fadeIn .4s ease both}
+@keyframes fadeIn{from{opacity:0}}
+
+/* Le contenu ne doit pas se voir « à travers » la barre du bas : il se brouille
+   et s'efface avant de l'atteindre. Le masque rend le flou progressif. */
+.scrim{position:fixed;left:0;right:0;bottom:0;height:150px;z-index:55;pointer-events:none;
+  opacity:0;transition:opacity .35s ease;
+  backdrop-filter:blur(14px) saturate(1.1);-webkit-backdrop-filter:blur(14px) saturate(1.1);
+  -webkit-mask-image:linear-gradient(to top,#000 0,#000 58%,rgba(0,0,0,.5) 80%,transparent 100%);
+  mask-image:linear-gradient(to top,#000 0,#000 58%,rgba(0,0,0,.5) 80%,transparent 100%)}
+/* la barre flotte à 14 px du bas et fait ~72 px : au-dessous de 62 %, le fond est plein,
+   sinon le contenu se verrait dans les gouttières, à gauche et à droite de la barre */
+.scrim::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(to top,var(--bg) 0,var(--bg) 62%,color-mix(in srgb,var(--bg) 55%,transparent) 82%,transparent 100%)}
+.scrim.on{opacity:1}
+@supports not (backdrop-filter:blur(2px)){
+  .scrim::before{background:linear-gradient(to top,var(--bg) 0,var(--bg) 70%,transparent 100%)}}
+/* combien de questions dans ce thème : l'info décide du choix */
+.cat .cq{display:inline-flex;align-self:flex-start;margin-top:2px;padding:2px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--cc) 14%,transparent);color:var(--cc);font-size:11.5px;font-weight:900}
+
+/* ================= Profil étoffé ================= */
+.pgrid{grid-template-columns:repeat(3,1fr)}
+.pcard{padding:16px 16px 14px;display:flex;flex-direction:column;gap:10px}
+.ph{font-family:var(--title);font-weight:400;font-size:19px;line-height:1;color:var(--ink)}
+/* un record par format */
+.prow{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:14px;background:var(--soft);
+  animation:rise .45s var(--spring) both;animation-delay:calc(var(--i) * 45ms)}
+.prow .pr-ic,.prow .pr-ic>*{width:26px;height:26px;flex:none}
+.prow .grow{font-weight:800;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow b{font-family:var(--title);font-weight:400;font-size:20px;color:var(--pc)}
+.prow small{font-size:11px;font-weight:800;color:var(--mut);min-width:48px}
+/* trois barres de progression */
+.pprog{display:flex;flex-direction:column;gap:7px}
+.pp-line{display:flex;align-items:baseline;gap:8px;font-size:13.5px;font-weight:800;color:var(--mut)}
+.pp-line b{font-family:var(--title);font-weight:400;font-size:16px;color:var(--ink)}
+.pp-track{height:9px;border-radius:999px;background:var(--soft);overflow:hidden;margin-bottom:4px}
+.pp-track i{display:block;height:100%;border-radius:999px;background:var(--pc);
+  animation:ppGrow .9s cubic-bezier(.3,1,.4,1) both;animation-delay:.25s}
+@keyframes ppGrow{from{width:0 !important}}
+/* le sélecteur de langue */
+.srow.lang{cursor:default}
+.segm{display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:var(--soft)}
+.segm .sg{padding:5px 13px;border-radius:9px;font-family:var(--title);font-weight:400;font-size:15px;color:var(--mut);
+  transition:background .18s,color .18s}
+.segm .sg.on{background:var(--o);color:#fff;box-shadow:0 2px 0 var(--o-d)}
+.lang-sw{font-family:var(--title);font-weight:400;font-size:15px;color:var(--o)}
+.srow.danger{color:var(--red)}
+.srow.danger .si{color:var(--red)}
+.srow .chev{width:20px;height:20px;color:var(--mut)}
+.pnote{font-size:12.5px;line-height:1.35;margin:-2px 0 2px}
+.screen-profile{gap:14px}

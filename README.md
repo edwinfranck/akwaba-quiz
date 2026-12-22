@@ -1,6 +1,6 @@
 # Akwaba Quiz
 
-Le quiz 100 % culture ivoirienne. Petite PWA en HTML, CSS et JavaScript, sans framework ni étape de build, qui fonctionne hors ligne une fois chargée.
+Le quiz 100 % culture ivoirienne, en français et en anglais. Petite PWA en HTML, CSS et JavaScript, sans framework ni étape de build, qui fonctionne hors ligne une fois chargée.
 
 **En ligne : https://akwaba-quiz.vercel.app**
 
@@ -42,9 +42,18 @@ Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
 
 ## Contenu
 
-- 504 questions sur la Côte d'Ivoire, en 15 thèmes : rap & urbain, nouchi, Babi, histoire, géographie,
-  musique, cuisine, sport, traditions, vivre à Babi, peuples & langues, nature, économie, écrans & humour,
-  arts & lettres. Le thème « Vivre à Babi » est pensé pour quelqu'un qui débarque dans le pays.
+- **1 364 questions sur la Côte d'Ivoire, en 20 thèmes**, toutes en français et en anglais : rap & urbain,
+  nouchi, Babi, histoire, géographie, musique, cuisine, sport, traditions, vivre à Babi, peuples & langues,
+  nature, économie, écrans & humour, arts & lettres, fêtes & masques, mode & beauté, transports,
+  marchés & argent, croyances. Chaque thème compte entre 55 et 80 questions, et l'écran des thèmes
+  affiche le compte. Le thème « Vivre à Babi » est pensé pour quelqu'un qui débarque dans le pays.
+- **Version française et version anglaise.** Il n'y a pas de fichier de clés de traduction : chaque texte
+  d'interface porte ses deux versions à l'endroit où il sert, via l'aide `L(fr, en)` de `js/app.js`, et
+  chaque donnée (question, thème, badge, rareté, combo) porte un objet `en: { … }` à côté de ses champs
+  français. `prepare()` fusionne les deux une seule fois, au tirage de la question : le score, le journal
+  et le récapitulatif ne voient ensuite qu'une question, dans la bonne langue. Le texte français reste
+  gardé dans `q0`, pour que la mémoire des questions déjà vues survive à un changement de langue.
+  La langue se choisit dans le profil ; par défaut elle suit celle du téléphone.
 - **Huit types de question**, mélangés dans la même partie. Le type se déclare avec `mode` dans
   `js/data.js` ; sans `mode`, c'est un QCM.
 
@@ -91,8 +100,19 @@ Ce n'est pas nécessaire avant de déployer : Vercel le fait lui-même.
   déclenche une onde de choc et un changement de couleur, et le compteur à côté suit la même couleur.
   Les paliers se règlent dans `TIERS`, en haut de `js/flame.js`.
 - Thème clair ou sombre : suit le système par défaut, bouton soleil/lune sur l'accueil.
+- **En-têtes collés et fondu du bas.** `#app` est le conteneur qui défile (`body` reste figé) ; les
+  en-têtes d'écran sont en `position: sticky` et ne bougent plus. En bas, un voile fixe (`.scrim`)
+  applique un `backdrop-filter` dégradé par `mask-image` : le contenu se dissout avant d'arriver sous
+  la barre de navigation au lieu de passer derrière. Le dégradé reste opaque sous la barre, pour que
+  rien ne se voie dans les gouttières de gauche et de droite.
+- **Profil étoffé** : six tuiles de statistiques, les records format par format, trois barres
+  d'avancement (thèmes vus, badges, questions rencontrées), les réglages (langue FR/EN, son, thème) et
+  une carte « Mes données » pour tout effacer.
 - Combos : ×3 Super Combo, ×5 Power Mode (éclair, flash, XP doublé), ×10 Perfect Run.
-- Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner (15 badges).
+- Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner.
+- **36 badges sur six paliers** : de base, commun, rare, épique, légendaire et mythique, six badges par
+  palier. Les paliers se règlent dans `RARITY`, les badges dans `BADGES` (`js/data.js`), et le tirage dans
+  `rollRarity()` (`js/app.js`) : un sans-faute ouvre le mythique, une partie ratée s'arrête au de base.
 - Labo secret : taper 5 fois sur le logo de l'accueil. On peut y changer l'XP et les vies, tester les cœurs, les combos, les effets et les coffres, ou tout effacer.
 - Clavier : 1 à 4 ou A à D pour répondre, Entrée pour continuer, Échap pour fermer une fenêtre.
 
@@ -104,7 +124,7 @@ Les questions sont dans `js/data.js`. Dans chaque question, `correct` est l'inde
 | --- | --- |
 | `index.html`, `manifest.webmanifest`, `sw.js` | Page, manifeste PWA, cache hors ligne (généré) |
 | `css/style.css` | Thèmes clair et sombre, boutons en relief, animations |
-| `js/data.js` | Questions, thèmes, badges, combos |
+| `js/data.js` | Questions, thèmes, badges, combos — chaque entrée porte son `en: { … }` |
 | `js/art.js` | Drapeau animé, dessins SVG, icônes, émojis animés |
 | `js/flame.js` | Flamme de série animée (se rallume, grandit, s'éteint) |
 | `js/feedback.js` | Panneau Correct / Raté et annonces (combo, Power mode, niveau) |
