@@ -4,7 +4,8 @@
 
   // ---------- sauvegarde ----------
   const KEY = 'akwaba-quiz/v1';
-  const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null };
+  const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null,
+    dayStreak: 0, bestDayStreak: 0, lastDay: '' };
   let store = load();
   function load() {
     try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { ...DEFAULT }; }
@@ -56,6 +57,54 @@
   const $ = (id) => document.getElementById(id);
   const RAR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#A560F0', legendary: '#FFC800' };
   const totalStars = () => CATEGORIES.reduce((s, c) => s + (store.catStars[c.id] || 0), 0);
+
+  // ---------- mémoire des questions déjà posées ----------
+  // Sans elle, chaque partie retirait au hasard dans les questions du thème : on revoyait
+  // la moitié du thème à chaque partie, et la troisième n'apprenait plus rien. On retient
+  // donc ce qui a été posé, et on ne rouvre un vivier que lorsqu'il n'a plus de quoi
+  // remplir une partie complète. L'identifiant vient du TEXTE de la question, pas de sa
+  // position : ajouter ou déplacer des questions dans data.js ne réinitialise rien.
+  function qid(q) {
+    let h = 2166136261;
+    for (let i = 0; i < q.q.length; i++) { h ^= q.q.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+  const seenMap = () => (store.seen && typeof store.seen === 'object' ? store.seen : (store.seen = {}));
+  function freshFrom(pool, need) {
+    const seen = seenMap();
+    const fresh = pool.filter((q) => !seen[qid(q)]);
+    if (fresh.length >= need) return fresh;
+    pool.forEach((q) => { delete seen[qid(q)]; });   // vivier épuisé : on le rouvre, lui seul
+    save();
+    return pool.slice();
+  }
+  function markSeen(qs) {
+    const seen = seenMap();
+    qs.forEach((q) => { seen[qid(q)] = 1; });
+    save();
+  }
+
+  // ---------- types de question ----------
+  // Un seul moteur : quel que soit le type, une question finit par porter `answers` et
+  // `correct`. Le score, le journal et le récapitulatif n'ont donc rien à savoir du type ;
+  // seul l'AFFICHAGE change (voir qcardHtml et answersHtml).
+  const SHUFFLE_OK = new Set(['quiz', 'intrus', 'cloze']);
+  const MODE_TAG = {
+    intrus: { label: 'Trouve l’intrus', color: '#A855F7' },
+    cloze: { label: 'Complète la phrase', color: '#1CB0F6' },
+    truefalse: { label: 'Vrai ou faux ?', color: '#58CC02' },
+    plusmoins: { label: 'Plus ou moins ?', color: '#FF9F1C' },
+  };
+  // Vrai/Faux et Plus/Moins n'ont pas de réponses écrites dans data.js : les deux tuiles
+  // sont toujours les mêmes, et leur ordre ne doit pas bouger (« Vrai » reste à gauche).
+  const FIXED_ANSWERS = { truefalse: ['Vrai', 'Faux'], plusmoins: ['Plus', 'Moins'] };
+  function prepare(q) {
+    const mode = q.mode || 'quiz';
+    const answers = FIXED_ANSWERS[mode] || q.answers;
+    if (!SHUFFLE_OK.has(mode)) return { ...q, mode, answers, correct: q.correct };
+    const order = shuffle(answers.map((_, i) => i));
+    return { ...q, mode, answers: order.map((i) => answers[i]), correct: order.indexOf(q.correct) };
+  }
 
   // ---------- navigation ----------
   const app = $('app');
@@ -215,7 +264,31 @@
     return `<h1 class="logo ${cls}" data-act="logo"><span class="w1">${letters('AKWABA')}</span><span class="w2">${letters('QUIZ')}</span></h1>`;
   };
 
-  const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  const keyOf = (d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  const dayKey = () => keyOf(new Date());
+  const dayBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+
+  // ---------- la série du jour ----------
+  // Elle compte les JOURS joués d'affilée, pas les bonnes réponses : revenir demain vaut
+  // mieux que six parties ce soir. Elle réutilise la flamme à paliers de la partie, donc
+  // 3 jours l'allument, puis 5, 7 et 10 la font changer de couleur.
+  let dayFlameUp = 0;            // > 0 : la série a avancé, l'accueil doit le fêter
+  function touchDay() {
+    const today = dayKey();
+    if (store.lastDay === today) return;
+    store.dayStreak = store.lastDay === keyOf(dayBack(1)) ? (store.dayStreak || 0) + 1 : 1;
+    store.lastDay = today;
+    store.bestDayStreak = Math.max(store.bestDayStreak || 0, store.dayStreak);
+    store.playedDays = (store.playedDays || []).concat(today).slice(-40);
+    dayFlameUp = store.dayStreak;
+  }
+  // Jouée aujourd'hui, en danger (hier mais pas encore aujourd'hui), ou éteinte.
+  function dayState() {
+    const n = store.dayStreak || 0;
+    if (store.lastDay === dayKey()) return { n, state: 'on' };
+    if (n > 0 && store.lastDay === keyOf(dayBack(1))) return { n, state: 'risk' };
+    return { n: 0, state: 'off' };
+  }
   const dailyCat = () => { const d = new Date(), day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); return CATEGORIES[day % CATEGORIES.length]; };
   const MODES = {
     classic: { name: 'Classique' },
@@ -230,6 +303,34 @@
   const modeCard = (id, emoji, color, title, sub, tag, solid) => `<button class="mode ${solid ? 'solid' : 'plain'}" data-act="mode" data-mode="${id}" style="--mc:${color}">
       <span class="m-top"><span class="m-ic">${Emoji.html(emoji)}</span><span class="m-tag">${tag}</span></span>
       <span class="m-txt"><b>${title}</b><span>${esc(sub)}</span></span></button>`;
+
+  // La semaine écoulée : sept pastilles, du plus ancien à aujourd'hui.
+  function weekHtml() {
+    const played = new Set(store.playedDays || []);
+    const L = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    return [6, 5, 4, 3, 2, 1, 0].map((back) => {
+      const d = dayBack(back), on = played.has(keyOf(d));
+      return `<i class="${on ? 'on' : ''}${back === 0 ? ' today' : ''}" style="--k:${6 - back}"><em>${L[d.getDay()]}</em><s></s></i>`;
+    }).join('');
+  }
+
+  function dayFlameCard(i) {
+    const { n, state } = dayState();
+    const txt = state === 'on' ? (n > 1 ? n + ' jours d’affilée' : 'Série lancée !')
+      : state === 'risk' ? 'Ta série de ' + n + (n > 1 ? ' jours' : ' jour') + ' est en jeu'
+      : 'Aucune série en cours';
+    const sub = state === 'on' ? (n >= 10 ? 'Tu es intouchable. Reviens demain.' : 'Reviens demain pour la faire grandir')
+      : state === 'risk' ? 'Joue une partie aujourd’hui pour la garder'
+      : 'Joue un jour après l’autre pour l’allumer';
+    return `<article class="dayflame card ${state}" style="--i:${i}" data-act="dayflame" role="button" tabindex="0">
+        <div class="df-row">
+          <span class="df-fire"><span class="fslot"></span></span>
+          <span class="df-txt"><b>${txt}</b><span>${sub}</span></span>
+          <span class="df-n">${n}</span>
+        </div>
+        <div class="df-week">${weekHtml()}</div>
+      </article>`;
+  }
 
   function home() {
     const lv = levelInfo(store.totalXp);
@@ -253,8 +354,9 @@
           </div>
           <button class="btn big ok hc-play" data-act="play"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>Jouer !</button>
         </article>
-        <h2 class="sec-t" style="--i:2">Modes de jeu</h2>
-        <div class="modes" style="--i:3">
+        ${dayFlameCard(2)}
+        <h2 class="sec-t" style="--i:3">Modes de jeu</h2>
+        <div class="modes" style="--i:4">
           ${modeCard('defi', '1f381', '#F77F00', 'Défi du jour', daily.name, store.daily === dayKey() ? 'Relevé' : 'XP x2', true)}
           ${modeCard('chrono', '26a1', '#1CB0F6', 'Chrono', '60 secondes', store.bestChrono ? 'Record ' + store.bestChrono : '60 s', true)}
           ${modeCard('survie', '2764', '#FF4B4B', 'Survie', '1 seule vie', store.bestSurvie ? 'Max ' + store.bestSurvie : '1 vie')}
@@ -263,6 +365,24 @@
       </section>`, 'home');
     const hf = Flame.create(document.querySelector('.hchip.fire .fslot'), { h: 22 });
     if (store.bestStreak >= Flame.FIRST_TIER) later(() => hf.setStreak(store.bestStreak), 550);
+    // La flamme des jours : même objet que celle de la partie, donc mêmes paliers de couleur.
+    const { n, state } = dayState();
+    const df = Flame.create(document.querySelector('.dayflame .fslot'), { h: 34 });
+    if (state !== 'off' && n > 0) later(() => df.setStreak(n), 650);
+    // le chiffre et la semaine prennent la couleur du palier atteint, comme la flamme
+    const tn = Flame.tierFor(n);
+    if (tn >= 0) document.querySelector('.dayflame').style.setProperty('--flame-c', Flame.TIERS[tn].ink);
+    if (dayFlameUp) {
+      const up = dayFlameUp; dayFlameUp = 0;
+      const tier = Flame.tierFor(up);
+      later(() => {
+        Sfx.streak(Math.min(5, up));
+        const card = document.querySelector('.dayflame');
+        if (card) { const c = Fx.center(card.querySelector('.df-fire')); Fx.burst(c.x, c.y, { n: 26, colors: ['#FF8A00', '#FFC800', '#FFFFFF'], speed: 330, spread: Math.PI * 2, kind: 'star', size: 7, grav: 320 }); }
+        Feedback.announce({ title: up > 1 ? up + ' jours d’affilée !' : 'Série lancée !', sub: tier >= 0 ? 'Flamme ' + Flame.TIERS[tier].name : 'Reviens demain pour la garder',
+          color: tier >= 0 ? Flame.TIERS[tier].ink : '#F77F00', emoji: '1f525', rays: true });
+      }, 900);
+    }
   }
 
   // ---------- profil ----------
@@ -322,10 +442,12 @@
   function newGame(cat, mode = 'classic') {
     const pool = cat === 'all' ? QUESTIONS : QUESTIONS.filter((q) => q.cat === cat);
     const endless = mode === 'chrono' || mode === 'survie';
-    const qs = shuffle(pool).slice(0, endless ? pool.length : QUESTIONS_PER_GAME).map((q) => {
-      const order = shuffle([0, 1, 2, 3]);
-      return { ...q, answers: order.map((i) => q.answers[i]), correct: order.indexOf(q.correct) };
-    });
+    // Les questions encore jamais posées passent devant ; les autres suivent, pour qu'une
+    // partie sans fin ne s'arrête pas net quand le vivier frais est consommé.
+    const fresh = freshFrom(pool, endless ? Math.min(pool.length, 25) : QUESTIONS_PER_GAME);
+    const isFresh = new Set(fresh);
+    const ordered = shuffle(fresh).concat(shuffle(pool.filter((q) => !isFresh.has(q))));
+    const qs = ordered.slice(0, endless ? pool.length : QUESTIONS_PER_GAME).map(prepare);
     const lives = mode === 'survie' ? 1 : mode === 'chrono' ? 99 : store.startLives || 3;
     const qtime = mode === 'chrono' ? 0 : mode === 'survie' ? 10 : QUESTION_TIME;
     const xpMul = mode === 'defi' && store.daily !== dayKey() ? 2 : 1;
@@ -505,28 +627,69 @@
     timerRaf = requestAnimationFrame(frame);
   }
 
+  // les deux pictogrammes des tuiles Vrai/Faux et Plus/Moins, dessinés comme le reste du kit
+  const DUO_ICON = [
+    { truefalse: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      plusmoins: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+    { truefalse: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11m0-11-11 11" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>',
+      plusmoins: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0 6-6m-6 6-6-6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+  ];
+
+  // Le texte de la question, mot à mot (chaque mot monte à son tour). Pour un texte à
+  // trous, le ___ de data.js devient la case vide qui se remplira à la révélation.
+  function wordsHtml(text) {
+    const BLANK = '\u0000';
+    let w = 0;
+    const html = esc(text).replace(/_{2,}/, BLANK).split(' ')
+      .map((x) => `<span class="w" style="--w:${w++}">${x.split(BLANK).join('<i class="blank" id="blank">?</i>')}</span>`).join(' ');
+    return { html, count: w };
+  }
+
   function renderQuestion() {
     const g = game, q = g.qs[g.i], c = catById(q.cat);
     g.locked = false;
-    let w = 0;
-    const words = esc(q.q).split(' ').map((x) => `<span class="w" style="--w:${w++}">${x}</span>`).join(' ');
-    const ansDelay = Math.max(150, w * 55 - 120);
+    const { html: words, count } = wordsHtml(q.q);
+    const tag = MODE_TAG[q.mode];
+    const ansDelay = Math.max(150, count * 55 - 120);
+    // PLUS OU MOINS compare deux choses : le repère montre sa valeur, la cible garde la
+    // sienne cachée jusqu'à la réponse. L'illustration du thème laisse la place au duel.
+    const compare = q.mode === 'plusmoins' ? `
+      <div class="cmp">
+        <div class="cmp-row"><span class="e">${Art.render(q.ref.art)}</span><span class="l">${esc(q.ref.label)}</span><span class="v">${esc(q.ref.value)}</span></div>
+        <span class="cmp-vs">contre</span>
+        <div class="cmp-row tgt"><span class="e">${Art.render(q.target.art)}</span><span class="l">${esc(q.target.label)}</span><span class="v" id="tgtVal">?</span></div>
+      </div>` : '';
     $('qwrap').innerHTML = `
       <div class="qflip" id="qflip"><div class="qturn">
-        <div class="qcard card">
+        <div class="qcard card${q.mode === 'plusmoins' ? ' no-art' : ''}">
           ${g.qtime ? `<span class="tsec" id="tsec">${g.qtime}</span>` : ''}
-          <div class="art">${Art.render(q.art || c.art)}</div>
+          ${tag ? `<span class="qtag" style="--qc:${tag.color}">${esc(tag.label)}</span>` : ''}
+          ${compare ? '' : `<div class="art">${Art.render(q.art || c.art)}</div>`}
           <p class="q">${words}</p>
+          ${compare}
           ${g.qtime ? '<div class="tbar" id="tbar" data-lvl="ok"><i></i></div>' : ''}
         </div>
         <div class="qback" aria-live="polite"></div>
       </div></div>
-      <div class="answers" id="answers">
-        ${q.answers.map((a, i) => `<button class="ans" data-act="answer" data-i="${i}" style="--d:${ansDelay + i * 70}ms"><span class="k">${'ABCD'[i]}</span><span>${esc(a)}</span></button>`).join('')}
+      <div class="answers${DUO_ICON[0][q.mode] ? ' duo' : ''}" id="answers">
+        ${q.answers.map((a, i) => {
+          const ic = DUO_ICON[i] && DUO_ICON[i][q.mode];
+          return `<button class="ans${ic ? ' big' : ''}" data-act="answer" data-i="${i}" style="--d:${ansDelay + i * 70}ms">
+            <span class="k">${ic || 'ABCD'[i]}</span><span>${esc(a)}</span></button>`;
+        }).join('')}
       </div>`;
     scan($('qwrap'));
     updateHud();
-    later(startTimer, ansDelay + 4 * 70 + 250);
+    later(startTimer, ansDelay + q.answers.length * 70 + 250);
+  }
+
+  // Ce que la question gardait pour elle : le mot du texte à trous, la valeur cachée du
+  // Plus ou moins. On le montre au moment de la révélation, pas avant.
+  function revealExtras(q) {
+    const b = document.getElementById('blank');
+    if (b && q.mode === 'cloze') { b.textContent = q.answers[q.correct]; b.classList.add('filled'); }
+    const v = document.getElementById('tgtVal');
+    if (v && q.mode === 'plusmoins') { v.textContent = q.target.value; v.classList.add('filled'); }
   }
 
   // le temps est écoulé : compte comme une erreur
@@ -628,16 +791,23 @@
   const OK_WORDS = ['PARFAIT !', 'EXCELLENT !', 'BIEN VU !', 'BRAVO !'];
   function showSheet(ok, q, btn, delay = 0, word = true) {
     const g = game;
+    revealExtras(q);
     if (g.mode === 'chrono') {
       later(() => { if (game === g && !g.over) next(); }, Math.max(ok ? 450 : 1000, delay));
       return;
     }
     const last = g.lives <= 0 || g.i >= g.qs.length - 1;
+    // La carte se retourne : le joueur ne verrait jamais le trou rempli ni la valeur
+    // cachée du Plus ou moins. On les reporte donc sur la carte de réponse.
+    const revele = q.mode === 'cloze'
+      ? `«&nbsp;${esc(q.q).replace(/_{2,}/, `<b>${esc(q.answers[q.correct])}</b>`)}&nbsp;» `
+      : q.mode === 'plusmoins'
+        ? `${esc(q.ref.label)} : ${esc(q.ref.value)} · ${esc(q.target.label)} : <b>${esc(q.target.value)}</b>. ` : '';
     Feedback.show({
       ok,
       title: ok ? OK_TITLES[Math.floor(Math.random() * OK_TITLES.length)] : g.lives <= 0 ? 'Plus de vies !' : 'Pas tout à fait…',
       emoji: ok ? OK_EMOJI[Math.floor(Math.random() * OK_EMOJI.length)] : '1f62c',
-      factHtml: (ok ? '' : `Bonne réponse : <b>${esc(q.answers[q.correct])}</b>. `) + esc(q.fact),
+      factHtml: revele + (ok || revele ? '' : `Bonne réponse : <b>${esc(q.answers[q.correct])}</b>. `) + esc(q.fact),
       btnLabel: last ? 'Voir mon résultat' : 'Continuer',
       word: !word ? '' : ok ? OK_WORDS[Math.floor(Math.random() * OK_WORDS.length)] : 'RATÉ…',
       delay,
@@ -669,6 +839,8 @@
     store.bestStreak = Math.max(store.bestStreak, g.bestStreak);
     if (!endless && g.cat !== 'all') store.catStars[g.cat] = Math.max(store.catStars[g.cat] || 0, starsFor(g.correct));
     if (g.mode === 'defi') store.daily = dayKey();
+    markSeen(g.log.map((l) => l.q));
+    touchDay();
     g.chest = rollRarity(endless ? Math.min(1, g.correct / 15) : g.correct / g.qs.length, perfect);
     save();
     const lvlE = endless ? (g.correct >= 15 ? 3 : g.correct >= 10 ? 2 : g.correct >= 5 ? 1 : 0) : -1;
@@ -939,8 +1111,10 @@
       if (!l) return;
       const q = l.q;
       const rows = q.answers.map((a, k) => `<div class="rc-ans ${k === q.correct ? 'ok' : k === l.pick ? 'ko' : ''}"><span class="lt">${'ABCD'[k]}</span>${esc(a)}</div>`).join('');
+      const tag = MODE_TAG[q.mode];
       dialog({ center: true, body: `<div class="recap"><span class="rtag" style="--rc:${l.ok ? 'var(--ok)' : 'var(--red)'}">Question ${+t.dataset.k + 1} · ${l.ok ? 'Bien joué' : l.late ? 'Temps écoulé' : 'Raté'}</span>
-        <h3>${esc(q.q)}</h3><div class="rc-list">${rows}</div><p>${esc(q.fact)}</p></div>`, ok: { label: 'Compris' } });
+        <h3>${esc(q.q.replace(/_{2,}/, '…'))}</h3>${tag ? `<span class="rc-mode" style="--qc:${tag.color}">${esc(tag.label)}</span>` : ''}
+        <div class="rc-list">${rows}</div><p>${esc(q.fact)}</p></div>`, ok: { label: 'Compris' } });
     },
     quit: async () => {
       if (game) game.paused = true;
@@ -951,6 +1125,16 @@
     },
     answer,
     next,
+    dayflame: () => {
+      const { n, state } = dayState();
+      const paliers = Flame.TIERS.map((t) => `<div class="df-tier ${n >= t.at ? 'got' : ''}" style="--tc:${t.ink}"><b>${t.at} jours</b><span>${t.name}</span></div>`).join('');
+      const best = store.bestDayStreak || 0;
+      dialog({ center: true, emoji: '1f525', title: state === 'on' ? (n > 1 ? n + ' jours d’affilée' : 'Série lancée') : state === 'risk' ? 'Série en danger' : 'Pas encore de série',
+        text: (state === 'risk' ? 'Tu as joué hier. Une partie aujourd’hui et elle repart.' : 'Une partie par jour, et la flamme change de couleur à chaque palier.')
+          + ' Ton record : ' + best + ' jour' + (best > 1 ? 's' : '') + '.',
+        body: `<div class="df-tiers">${paliers}</div>`,
+        ok: { label: state === 'on' ? 'Rejouer' : 'Jouer maintenant' }, cancel: { label: 'Plus tard', cls: 'mut' } }).then((yes) => { if (yes) go(categories); });
+    },
     chest: () => { if (game && game.chest) go(chest, game.chest); else go(categories); },
     chestTap,
     mystery: (t) => {
@@ -1007,7 +1191,7 @@
       const okReset = await dialog({ emoji: '1f62c', title: 'Tout effacer ?', text: 'Ton score, ton XP, tes étoiles et tes badges seront supprimés de cet appareil.',
         ok: { label: 'Tout effacer', cls: 'red' }, cancel: { label: 'Annuler', cls: 'mut' } });
       if (!okReset) return;
-      store = { ...DEFAULT, sound: store.sound, theme: store.theme, badges: {}, catStars: {} }; save(); Sfx.lose(); go(home);
+      store = { ...DEFAULT, sound: store.sound, theme: store.theme, badges: {}, catStars: {}, seen: {}, playedDays: [] }; save(); Sfx.lose(); go(home);
     },
   };
   const QUIET = new Set(['stat', 'answer', 'chestTap', 'logo', 'sound', 'labCombo', 'labHurt', 'labHeal', 'labConfetti', 'labPerfect', 'labXp', 'badge', 'quit', 'labReset']);

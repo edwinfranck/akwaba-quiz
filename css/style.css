@@ -899,3 +899,70 @@ svg{display:block}
 .qback.ok .btn.white{color:var(--ok-d)}
 .qback.ko .btn.white{color:var(--red-d)}
 @media (prefers-reduced-motion:reduce){.qturn{transition:none}}
+
+/* ===== les types de question : intrus, texte à trous, vrai/faux, plus ou moins ===== */
+/* Une étiquette dit en un mot ce que la question attend. Sans elle, « trouve l'intrus »
+   ressemble à un QCM ordinaire et le joueur cherche la bonne réponse au lieu de la fausse. */
+.qtag{align-self:center;padding:5px 12px;border-radius:999px;font-family:var(--title);font-weight:400;font-size:13px;
+  letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--qc,var(--o));
+  box-shadow:0 3px 0 color-mix(in srgb,var(--qc,var(--o)) 65%,#000)}
+.qcard.no-art{padding-top:16px}
+
+/* texte à trous : la case vide se remplit du bon mot au moment de la révélation */
+.blank{display:inline-block;min-width:66px;padding:0 10px;border-radius:9px;font-style:normal;
+  background:var(--soft);color:var(--mut);box-shadow:inset 0 -3px 0 var(--edge);transition:background .3s,color .3s}
+.blank.filled{background:var(--ok-bg);color:var(--ok-ink);box-shadow:inset 0 -3px 0 var(--ok-d);animation:okp .45s var(--spring)}
+
+/* plus ou moins : le repère annonce sa valeur, la cible garde la sienne jusqu'à la réponse */
+.cmp{width:100%;display:flex;flex-direction:column;gap:8px}
+.cmp-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--soft);text-align:left}
+.cmp-row .e{flex:none;width:34px;height:34px;display:grid;place-items:center}
+.cmp-row .e>*{width:34px;height:34px}
+.cmp-row .l{flex:1;min-width:0;font-weight:800;font-size:15px;line-height:1.2}
+.cmp-row .v{flex:none;font-family:var(--title);font-weight:400;font-size:18px;color:var(--o)}
+.cmp-row.tgt{background:var(--card);box-shadow:inset 0 0 0 2px var(--edge)}
+.cmp-row.tgt .v{color:var(--mut)}
+.cmp-row.tgt .v.filled{color:var(--ok-ink);animation:okp .45s var(--spring)}
+.cmp-vs{align-self:center;font-family:var(--title);font-weight:400;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+
+/* deux réponses seulement : des tuiles côte à côte, avec un signe dessiné au lieu d'un A ou d'un B */
+.answers.duo{grid-template-columns:1fr 1fr}
+.ans.big{flex-direction:column;justify-content:center;gap:8px;min-height:106px;text-align:center;
+  font-family:var(--title);font-weight:400;font-size:21px}
+.ans.big .k{width:42px;height:42px;border-radius:13px}
+.ans.big .k svg{width:24px;height:24px}
+.answers.duo .ans:first-child:not(.right):not(.wrong) .k{color:var(--ok)}
+.answers.duo .ans:last-child:not(.right):not(.wrong) .k{color:var(--red)}
+.rc-mode{display:inline-block;margin:2px 0 4px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:900;
+  letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--qc,var(--o))}
+
+/* ===== la série du jour (accueil) ===== */
+/* Elle compte les JOURS joués d'affilée. C'est la même flamme que celle de la partie, donc
+   les mêmes paliers de couleur : 3 jours l'allument, 5, 7 et 10 la font changer. */
+.dayflame{width:100%;padding:14px;display:flex;flex-direction:column;gap:12px;text-align:left}
+.dayflame:active{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}
+.dayflame{transition:transform .08s,box-shadow .08s}
+.df-row{display:flex;align-items:center;gap:12px}
+.df-fire{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:var(--soft);transition:background .3s}
+.dayflame.on .df-fire{background:color-mix(in srgb,var(--flame-c,var(--o)) 18%,transparent)}
+.dayflame.risk .df-fire{background:color-mix(in srgb,var(--sky) 15%,transparent)}
+.df-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.df-txt b{font-family:var(--title);font-weight:400;font-size:19px;line-height:1.12}
+.df-txt>span{font-size:13px;font-weight:700;color:var(--mut);line-height:1.25}
+.df-n{flex:none;font-family:var(--title);font-weight:400;font-size:30px;line-height:1;color:var(--mut);transition:color .3s}
+.dayflame.on .df-n{color:var(--flame-c,var(--o))}
+.df-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.df-week i{display:flex;flex-direction:column;align-items:center;gap:5px;font-style:normal;
+  animation:rise .4s var(--spring) both;animation-delay:calc(260ms + var(--k) * 45ms)}
+.df-week em{font-style:normal;font-size:11px;font-weight:900;color:var(--mut)}
+.df-week s{width:100%;height:8px;border-radius:5px;background:var(--soft);text-decoration:none}
+.df-week i.on s{background:var(--flame-c,var(--o))}
+.df-week i.today em{color:var(--ink)}
+.df-week i.today s{box-shadow:0 0 0 2px var(--edge)}
+.df-week i.today.on s{box-shadow:0 0 0 2px color-mix(in srgb,var(--flame-c,var(--o)) 50%,transparent)}
+.df-tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:2px}
+.df-tier{padding:9px 4px;border-radius:12px;background:var(--soft);text-align:center;opacity:.45;transition:opacity .3s}
+.df-tier.got{opacity:1;background:color-mix(in srgb,var(--tc) 16%,transparent)}
+.df-tier b{display:block;font-family:var(--title);font-weight:400;font-size:15px;color:var(--tc)}
+.df-tier span{display:block;font-size:10px;font-weight:900;letter-spacing:.02em;text-transform:uppercase;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){.df-week i{animation:none}}

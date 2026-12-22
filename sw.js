@@ -1,11 +1,13 @@
 /* Généré par tools/build-sw.mjs : ne pas modifier à la main. */
-const CACHE = 'akwaba-50f5643043';
+const CACHE = 'akwaba-2f489b1415';
 const FILES = [
   './',
   'css/style.css',
   'emoji/1f307.json',
   'emoji/1f30a.json',
+  'emoji/1f30d.json',
   'emoji/1f31e.json',
+  'emoji/1f332.json',
   'emoji/1f33f.json',
   'emoji/1f381.json',
   'emoji/1f389.json',
@@ -19,6 +21,7 @@ const FILES = [
   'emoji/1f451.json',
   'emoji/1f48e.json',
   'emoji/1f4a1.json',
+  'emoji/1f4a7.json',
   'emoji/1f4b8.json',
   'emoji/1f4da.json',
   'emoji/1f4fa.json',
@@ -29,6 +32,7 @@ const FILES = [
   'emoji/1f68c.json',
   'emoji/1f695.json',
   'emoji/1f697.json',
+  'emoji/1f6a9.json',
   'emoji/1f918.json',
   'emoji/1f941.json',
   'emoji/1f947.json',
