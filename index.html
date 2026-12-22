@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Akwaba Quiz a déménagé</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://akwaba-quiz.vercel.app/">
+<meta http-equiv="refresh" content="3;url=https://akwaba-quiz.vercel.app/">
+<style>
+  :root{color-scheme:light dark}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center;
+    font:700 16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#FFFFFF;color:#111111}
+  @media (prefers-color-scheme:dark){body{background:#000000;color:#FFFFFF}}
+  .wrap{max-width:420px;display:flex;flex-direction:column;align-items:center;gap:18px}
+  h1{font-size:30px;line-height:1.1;letter-spacing:-.01em}
+  p{opacity:.72;font-weight:600}
+  a.go{display:block;width:100%;padding:16px 22px;border-radius:16px;background:#F77F00;color:#fff;
+    text-decoration:none;font-size:19px;font-weight:800;box-shadow:0 4px 0 #C46200}
+  a.go:active{transform:translateY(4px);box-shadow:none}
+  small{opacity:.5;font-weight:600;font-size:13px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Akwaba Quiz a déménagé</h1>
+    <p>Le quiz vit maintenant à une nouvelle adresse. On t’y emmène…</p>
+    <a class="go" href="https://akwaba-quiz.vercel.app/">Ouvrir Akwaba Quiz</a>
+    <small>Si tu avais installé l’app depuis cette ancienne adresse, désinstalle-la et réinstalle-la depuis la nouvelle.</small>
+  </div>
+  <script>
+    // On nettoie derrière l'ancienne version : service worker et caches hors ligne,
+    // sinon une app déjà installée continuerait de servir l'ancien quiz indéfiniment.
+    (async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }
+      } catch (e) { /* on redirige quand même */ }
+      location.replace('https://akwaba-quiz.vercel.app/');
+    })();
+  </script>
+</body>
+</html>
