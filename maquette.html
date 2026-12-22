@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>AKWABA — maquette des jeux</title>
+  <meta name="claude:search" content="AKWABA LE HUB rassemble 11 jeux jouables seul contre des bots, hors ligne : l'awale, l'achi, le shisima, le dara, les dames, le ludo, un Jenga revisite en chargement de gbaka, un Uno revisite appele Gbangban, un Monopoly d'Abidjan appele Le Plateau, un scrabble multilingue francais-anglais-nouchi appele Toutlangue, et un loup-garou contre des bots appele Le Village. Interface coloree facon Duolingo, en francais, pensee pour le telephone. Les interfaces ont ete refaites avec GSAP : glisser-deposer des lettres au Scrabble, cartes en eventail qui volent jusqu'au talon, plateau d'awale en bois avec les graines qui sautent de trou en trou, pions de ludo qui bondissent, quartiers d'Abidjan ou l'on batit maquis, bar et boite de nuit, village de loup-garou dont le ciel passe de la nuit au jour.">
+  <meta name="description" content="12 jeux africains et relectures de classiques, jouables contre des bots, hors ligne. Maquette jouable.">
+  <meta name="theme-color" content="#FFFFFF">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="preload" href="fonts/Nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/LilitaOne.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try { var s = JSON.parse(localStorage.getItem('akwaba-maquette/v2') || '{}');
+      document.documentElement.dataset.theme = s.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) {}
+  </script>
+  <script>
+    ['gesturestart','gesturechange','gestureend'].forEach(function (t) {
+      document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+    });
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="maquette/hub.css">
+  <link rel="stylesheet" href="maquette/juice.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <clipPath id="heartClip"><path d="M16 28C6 20.5 2.5 15.5 2.5 10.5A7 7 0 0 1 16 7.2A7 7 0 0 1 29.5 10.5C29.5 15.5 26 20.5 16 28Z"/></clipPath>
+  </defs></svg>
+  <main id="app"></main>
+  <noscript><p style="padding:24px">Cette maquette a besoin de JavaScript.</p></noscript>
+  <script src="maquette/vendor/gsap.min.js"></script>
+  <script src="maquette/vendor/CustomEase.min.js"></script>
+  <script src="maquette/vendor/CustomWiggle.min.js"></script>
+  <script src="maquette/vendor/CustomBounce.min.js"></script>
+  <script src="maquette/vendor/Draggable.min.js"></script>
+  <script src="maquette/vendor/InertiaPlugin.min.js"></script>
+  <script src="maquette/vendor/Flip.min.js"></script>
+  <script src="maquette/vendor/MotionPathPlugin.min.js"></script>
+  <script src="maquette/vendor/Physics2DPlugin.min.js"></script>
+  <script src="maquette/vendor/DrawSVGPlugin.min.js"></script>
+  <script src="js/vendor/lottie_light.min.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="maquette/juice.js"></script>
+  <script src="maquette/hub.js"></script>
+  <script src="maquette/board.js"></script>
+  <script src="maquette/g-semer.js"></script>
+  <script src="maquette/g-trace.js"></script>
+  <script src="maquette/g-dames.js"></script>
+  <script src="maquette/g-ludo.js"></script>
+  <script src="maquette/g-gbaka.js"></script>
+  <script src="maquette/g-gbangban.js"></script>
+  <script src="maquette/g-plateau.js"></script>
+  <script src="maquette/dict.js"></script>
+  <script src="maquette/g-toutlangue.js"></script>
+  <script src="maquette/g-village.js"></script>
+  <script src="maquette/boot.js"></script>
+</body>
+</html>

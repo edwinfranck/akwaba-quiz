@@ -6,7 +6,7 @@
   const KEY = 'akwaba-quiz/v1';
   const DEFAULT = { bestScore: 0, totalXp: 0, badges: {}, gamesPlayed: 0, bestStreak: 0, sound: true, startLives: 3, catStars: {}, theme: null,
     dayStreak: 0, bestDayStreak: 0, lastDay: '', lang: '',
-    notifs: [], newsSeen: '', sysNotif: false };
+    notifs: [], newsSeen: '', sysNotif: false, installNon: 0 };
   let store = load();
   function load() {
     try { return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { return { ...DEFAULT }; }
@@ -1657,6 +1657,14 @@
     // Changer de langue retrace l'écran courant et la barre du bas : tout est en mémoire,
     // rien à recharger. La langue choisie est gardée, elle ne suit plus le téléphone.
     notifs: () => { panneauNotifs(); },
+    installer: async () => {
+      if (!invite) { fermerInstall(); return; }
+      fermerInstall();
+      try { invite.prompt(); const { outcome } = await invite.userChoice;
+        if (outcome !== 'accepted') { store.installNon = Date.now(); save(); } } catch (e) { /* invite expirée */ }
+      invite = null;
+    },
+    installNon: () => { store.installNon = Date.now(); save(); fermerInstall(); Sfx.soft(); },
     recharger: () => { location.reload(); },
     sysNotif: async (t) => {
       if (store.sysNotif) { store.sysNotif = false; save(); t.querySelector('.tog').classList.remove('on'); Sfx.soft(); return; }
@@ -1798,6 +1806,52 @@
     document.body.appendChild(el); scan(el);
     requestAnimationFrame(() => el.classList.add('on'));
   }
+
+  // ---------- proposer l'installation ----------
+  // Ouvert depuis un lien, rien ne dit que c'est une application à installer.
+  // Android donne l'événement `beforeinstallprompt` et la vraie fenêtre système ;
+  // iOS n'en a aucun, alors on explique le geste à la main. Dans les deux cas le
+  // bandeau ne revient pas avant une semaine si on l'a écarté, ni une fois installé.
+  let invite = null;
+  const ECART = 7 * 864e5;
+  const installe = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const iOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+
+  function bandeauInstall(mode) {
+    if (document.querySelector('.inst') || installe()) return;
+    if (store.installNon && Date.now() - store.installNon < ECART) return;
+    const el = document.createElement('div');
+    el.className = 'inst';
+    el.innerHTML = `<img class="inst-ic" src="icons/icon-192.png" alt="" width="46" height="46">
+      <span class="inst-tx"><b>${L('Installe Akwaba Quiz', 'Install Akwaba Quiz')}</b>
+        <span>${mode === 'ios'
+          ? L('Partager, puis « Sur l’écran d’accueil ».', 'Share, then “Add to Home Screen”.')
+          : L('Hors ligne, plein écran.', 'Offline, full screen.')}</span></span>
+      ${mode === 'ios' ? '' : `<button class="btn small ok" data-act="installer">${L('Installer', 'Install')}</button>`}
+      <button class="inst-x" data-act="installNon" aria-label="${L('Plus tard', 'Not now')}">${Art.icons.close || '×'}</button>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('on'));
+  }
+  const fermerInstall = () => {
+    const el = document.querySelector('.inst');
+    if (!el) return;
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 450);
+  };
+
+  addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); invite = e;
+    // setTimeout nu, pas `later` : `later` s'enregistre dans les minuteurs d'écran,
+    // que teardown() purge au premier changement d'écran — le splash le tuait.
+    setTimeout(() => bandeauInstall('auto'), 2600);
+  });
+  addEventListener('appinstalled', () => { fermerInstall(); invite = null;
+    notify({ kind: 'install', emoji: '2728', color: '#58CC02', sys: false,
+      fr: { t: 'Akwaba Quiz est installé', b: 'Tu peux le lancer depuis ton écran d’accueil, même sans réseau.' },
+      en: { t: 'Akwaba Quiz is installed', b: 'Launch it from your home screen, even with no network.' } });
+  });
+  // iOS ne donne aucun événement : si l'application n'est pas installée, on explique le geste.
+  if (iOS() && !installe()) setTimeout(() => bandeauInstall('ios'), 3200);
 
   splash();
   notifsDuLancement();

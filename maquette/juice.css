@@ -1,0 +1,70 @@
+/* ============================================================
+   JUICE — les primitives visuelles que juice.js anime.
+   Rien ici n'est propre à un jeu : ce sont les briques communes.
+   ============================================================ */
+
+/* le canvas à particules : au-dessus de tout, ne capte aucun clic */
+canvas.jfx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9000}
+
+/* texte qui jaillit à l'endroit de l'action */
+.jfloat{position:absolute;pointer-events:none;z-index:40;font-family:var(--title);font-size:26px;line-height:1;
+  color:var(--y);paint-order:stroke;-webkit-text-stroke:3px rgba(0,0,0,.22);white-space:nowrap}
+
+/* pièce qui file vers le compteur */
+.jcoin{position:absolute;width:22px;height:22px;border-radius:50%;pointer-events:none;z-index:40;
+  background:radial-gradient(circle at 34% 30%,#FFE9A8,#FFC800 55%,#D99A0B);
+  box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}
+
+/* onde de choc */
+.jwave{position:fixed;width:40px;height:40px;margin:-20px;border-radius:50%;border:5px solid var(--y);
+  pointer-events:none;z-index:8999}
+
+/* onde au toucher, à l'endroit du doigt */
+.jripple{position:absolute;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.42);
+  pointer-events:none;z-index:2}
+.btn,.btn3d,.tile,.icon-btn,.lvl-opt,.jpress{position:relative;overflow:hidden}
+
+/* reflet qui balaie une fois */
+.jshine{position:relative}
+.jshine::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);
+  transform:translateX(-120%);animation:jshine .62s ease-out forwards}
+@keyframes jshine{to{transform:translateX(120%)}}
+
+/* reflet qui suit le doigt sur une carte inclinée */
+.jglare{position:absolute;inset:-50%;pointer-events:none;opacity:0;border-radius:inherit;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.42),transparent 42%)}
+
+/* l'élément qu'on tient */
+.jgrab{cursor:grabbing!important;z-index:70!important;filter:drop-shadow(0 12px 14px rgba(0,0,0,.3))}
+
+/* étoiles de fin */
+.jstars{display:flex;gap:8px;justify-content:center}
+.jstar{width:44px;height:44px;display:grid;place-items:center}
+.jstar svg{width:100%;height:100%;fill:var(--soft)}
+.jstar.on svg{fill:var(--y);filter:drop-shadow(0 3px 0 var(--y-d))}
+
+/* bandeau plein écran */
+.jbanner{position:fixed;inset:0;z-index:8500;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,.42),rgba(0,0,0,.14) 70%)}
+.jbanner b{font-family:var(--title);font-weight:400;font-size:clamp(38px,12vw,62px);line-height:1;color:#fff;
+  letter-spacing:.02em;-webkit-text-stroke:0;text-shadow:0 5px 0 rgba(0,0,0,.3)}
+.jbanner span{font-weight:900;font-size:14px;color:rgba(255,255,255,.88)}
+
+/* un bouton en relief, version hub — la pression doit se voir */
+.btn3d{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:16px;
+  background:var(--c,var(--o));box-shadow:0 5px 0 var(--cd,var(--o-d));color:#fff;font-family:var(--title);
+  font-weight:400;font-size:17px;letter-spacing:.02em;padding:12px 18px;min-height:48px;
+  transition:transform .08s,box-shadow .08s,filter .15s}
+.btn3d:active{transform:translateY(5px);box-shadow:0 0 0 var(--cd,var(--o-d))}
+.btn3d.gh{--c:var(--card);--cd:var(--edge);color:var(--ink)}
+.btn3d.ok{--c:var(--ok);--cd:var(--ok-d)}
+.btn3d.sky{--c:var(--sky);--cd:var(--sky-d)}
+.btn3d.vi{--c:var(--violet);--cd:var(--violet-d)}
+.btn3d.re{--c:var(--red);--cd:var(--red-d)}
+.btn3d.sm{min-height:38px;padding:7px 12px;font-size:14px;border-radius:12px;box-shadow:0 4px 0 var(--cd,var(--o-d))}
+.btn3d[disabled]{opacity:.45;pointer-events:none}
+
+@media (prefers-reduced-motion:reduce){
+  .jshine::after{animation:none;opacity:0}
+}
