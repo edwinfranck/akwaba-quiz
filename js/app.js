@@ -72,7 +72,7 @@
     document.body.classList.remove('power-mode');
   }
   function mount(html, name) {
-    teardown(); screen = name; app.innerHTML = html; scan(app); window.scrollTo(0, 0);
+    teardown(); screen = name; app.innerHTML = html; scan(app); app.scrollTop = 0;
     syncNav();
   }
 

@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Akwaba Quiz</title>
   <meta name="description" content="Le quiz 100 % culture ivoirienne. Fonctionne hors ligne.">
   <meta name="theme-color" content="#FFFFFF">
@@ -17,6 +17,13 @@
     // thème appliqué avant l'affichage, pour éviter un flash clair
     try { var s = JSON.parse(localStorage.getItem('akwaba-quiz/v1') || '{}');
       document.documentElement.dataset.theme = s.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) {}
+  </script>
+  <script>
+    // Safari iOS ignore user-scalable=no : on bloque le pincer-pour-zoomer a la main.
+    // (le double-tap qui zoome, lui, est deja neutralise par touch-action:manipulation)
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) {
+      document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+    });
   </script>
   <link rel="stylesheet" href="css/style.css">
 </head>

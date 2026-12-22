@@ -20,11 +20,11 @@ node tools/build-sw.mjs
 
 ## Contenu
 
-- 60 questions sur la Côte d'Ivoire, en 6 thèmes de 10 : histoire, géographie, musique, cuisine, sport, traditions. Le mode « Tout mélanger » en tire 10 au hasard.
+- 90 questions sur la Côte d'Ivoire, en 9 thèmes de 10 : rap & urbain, nouchi, Babi, histoire, géographie, musique, cuisine, sport, traditions. Le mode « Tout mélanger » en tire 10 au hasard.
 - 3 vies, XP, série, niveaux, record local, étoiles par thème (1 à 3 selon le score).
 - Thème clair ou sombre : suit le système par défaut, bouton soleil/lune sur l'accueil.
 - Combos : ×3 Super Combo, ×5 Power Mode (éclair, flash, XP doublé), ×10 Perfect Run.
-- Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner (14 badges).
+- Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner (15 badges).
 - Labo secret : taper 5 fois sur le logo de l'accueil. On peut y changer l'XP et les vies, tester les cœurs, les combos, les effets et les coffres, ou tout effacer.
 - Clavier : 1 à 4 ou A à D pour répondre, Entrée pour continuer, Échap pour fermer une fenêtre.
 

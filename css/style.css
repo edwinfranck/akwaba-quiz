@@ -19,14 +19,18 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%}
+/* La page elle-même ne défile jamais : pas de tirer-pour-rafraîchir, pas de rebond,
+   et aucun effet plein écran ne peut élargir la fenêtre d'affichage. C'est #app qui défile. */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:manipulation}
 body{font:700 16px/1.45 'Nunito',system-ui,sans-serif;color:var(--ink);background:var(--bg);
-  overscroll-behavior:none;-webkit-user-select:none;user-select:none;overflow-x:hidden;transition:background .3s,color .3s}
+  -webkit-user-select:none;user-select:none;position:fixed;inset:0;width:100%;transition:background .3s,color .3s}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 svg{display:block}
 
-#app{position:relative;max-width:540px;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column}
+#app{position:relative;max-width:540px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#app::-webkit-scrollbar{width:0;height:0}
 .screen{flex:1;display:flex;flex-direction:column;gap:16px;
   padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
 .screen>*{animation:rise .5s var(--spring) both;animation-delay:calc(var(--i,0) * 60ms)}
@@ -288,7 +292,7 @@ svg{display:block}
 .btn.white{--c:#fff;--cd:rgba(0,0,0,.18);color:var(--ok-d)}
 .fbB.ko .btn.white{color:var(--red-d)}
 /* annonces : flash coloré + comète + texte du kit */
-.kflash{position:fixed;inset:0;z-index:66;pointer-events:none;display:grid;place-items:start center;padding-top:26vh}
+.kflash{position:fixed;inset:0;z-index:66;pointer-events:none;display:grid;place-items:start center;padding-top:26vh;overflow:hidden}
 .kflash::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:0;animation:scrim 2.1s ease-out forwards}
 @keyframes scrim{0%{opacity:0}12%,78%{opacity:.82}100%{opacity:0}}
 .kflash .tint{position:absolute;inset:0;background:var(--bc);opacity:0;animation:tint .9s ease-out forwards}
@@ -322,6 +326,9 @@ svg{display:block}
 /* XP qui vole vers le compteur */
 .xp-fly{position:fixed;z-index:73;pointer-events:none;left:0;top:0;padding:4px 10px;border-radius:999px;background:var(--y);color:#3A2A00;
   font-family:var(--title);font-size:18px;white-space:nowrap;box-shadow:0 3px 0 var(--y-d)}
+
+/* tout calque plein écran découpe : un effet qui dépasse ne doit jamais élargir la page */
+.kflash,.flash,.cyan-flash,.vign,#bolt,#fx,.curtain,.go-count{overflow:clip}
 
 /* flash et éclair */
 .flash{position:fixed;inset:0;z-index:68;pointer-events:none;background:#fff;animation:flash .35s ease-out forwards}
@@ -616,10 +623,8 @@ svg{display:block}
 .pfoot{text-align:center;font-weight:800;font-size:13px}
 .screen-cats .daily{animation-delay:60ms}
 
-/* ---------- orbite des thèmes ---------- */
+/* ---------- scène de l'accueil ---------- */
 .home-hero{min-height:380px}
-  background:color-mix(in srgb,var(--cc) 20%,var(--card));box-shadow:0 5px 0 color-mix(in srgb,var(--cc) 60%,var(--edge));
-  animation:orbIn .6s var(--pop) both;animation-delay:calc(300ms + var(--k) * 70ms);transition:transform .1s}
 @keyframes orbIn{from{transform:scale(0) rotate(-30deg)}}
 .home-hero .logo{z-index:2}
 .home-hero .logo .w1{font-size:clamp(42px,12.6vw,54px)}
@@ -703,7 +708,6 @@ svg{display:block}
 @keyframes patDrift{to{background-position:48px 96px}}
 .home-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:40%;z-index:-1;background:linear-gradient(transparent,rgba(0,0,0,.12))}
 .home-hero .glow{background:radial-gradient(circle,rgba(255,236,190,.55),transparent 66%)}
-.home-hero .orb>span{background:#fff;box-shadow:0 5px 0 rgba(0,0,0,.18)}
 .home-hero .logo.on-o .w2{color:var(--g);box-shadow:0 5px 0 rgba(0,0,0,.18)}
 
 /* ---------- pastille d'onglet qui glisse ---------- */
