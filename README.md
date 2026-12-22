@@ -54,6 +54,8 @@ Les questions sont dans `js/data.js`. Dans chaque question, `correct` est l'inde
 ## Crédits
 
 - Émojis animés : [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation/) de Google, licence CC BY 4.0.
+- Éléphant du badge légendaire : dessin Noto Emoji de Google. L'éléphant n'existe pas dans le jeu animé,
+  c'est donc la version fixe, à laquelle le CSS ajoute une respiration (`.svg-art.elephant`).
 - Lecteur d'animations : [lottie-web](https://github.com/airbnb/lottie-web), licence MIT (`js/vendor/LICENSE-lottie-web.md`).
 - Sons : [Kenney](https://kenney.nl), licence CC0.
 - Polices : Nunito et Lilita One, licence SIL Open Font License (`fonts/OFL.txt`).
