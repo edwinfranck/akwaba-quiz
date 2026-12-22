@@ -20,8 +20,15 @@ node tools/build-sw.mjs
 
 ## Contenu
 
-- 90 questions sur la Côte d'Ivoire, en 9 thèmes de 10 : rap & urbain, nouchi, Babi, histoire, géographie, musique, cuisine, sport, traditions. Le mode « Tout mélanger » en tire 10 au hasard.
+- 300 questions sur la Côte d'Ivoire, en 15 thèmes de 20 : rap & urbain, nouchi, Babi, histoire, géographie,
+  musique, cuisine, sport, traditions, vivre à Babi, peuples & langues, nature, économie, écrans & humour,
+  arts & lettres. Une partie en tire 10, donc on ne refait jamais deux fois la même.
+  Le thème « Vivre à Babi » est pensé pour quelqu'un qui débarque dans le pays.
 - 3 vies, XP, série, niveaux, record local, étoiles par thème (1 à 3 selon le score).
+- La flamme de série évolue par paliers : éteinte en dessous de 3 bonnes réponses d'affilée, puis
+  Braise (orange) à 3, Brasier (rose) à 5, Fournaise (violet) à 7 et Plasma (bleu) à 10. Chaque palier
+  déclenche une onde de choc et un changement de couleur, et le compteur à côté suit la même couleur.
+  Les paliers se règlent dans `TIERS`, en haut de `js/flame.js`.
 - Thème clair ou sombre : suit le système par défaut, bouton soleil/lune sur l'accueil.
 - Combos : ×3 Super Combo, ×5 Power Mode (éclair, flash, XP doublé), ×10 Perfect Run.
 - Un coffre à la fin de chaque partie. Sa rareté dépend du score, et il contient un badge à collectionner (15 badges).

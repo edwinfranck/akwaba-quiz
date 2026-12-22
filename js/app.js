@@ -262,7 +262,7 @@
         </div>
       </section>`, 'home');
     const hf = Flame.create(document.querySelector('.hchip.fire .fslot'), { h: 22 });
-    if (store.bestStreak > 0) later(() => { hf.kindle(); hf.level(Math.min(store.bestStreak, 6)); }, 550);
+    if (store.bestStreak >= Flame.FIRST_TIER) later(() => hf.setStreak(store.bestStreak), 550);
   }
 
   // ---------- profil ----------
@@ -425,8 +425,13 @@
     prog.classList.toggle('hot', g.streak >= 3 && g.streak < 5);
     prog.classList.toggle('power', g.streak >= 5);
     const st = $('streak');
-    st.classList.toggle('lit', g.streak > 0);
-    st.classList.toggle('power', g.streak >= 5);
+    const tier = Flame.tierFor(g.streak), before = +(st.dataset.tier ?? -1);
+    st.classList.toggle('lit', tier >= 0);
+    st.classList.toggle('warm', g.streak > 0 && tier < 0);
+    st.dataset.tier = tier;
+    st.style.setProperty('--flame-c', tier >= 0 ? Flame.TIERS[tier].ink : '');
+    if (tier > before) { st.classList.remove('tierup'); void st.offsetWidth; st.classList.add('tierup'); }
+    else if (tier < before) st.classList.remove('tierup');
     odo(st.querySelector('.odo'), g.streak);
     document.body.classList.toggle('power-mode', g.streak >= 5);
     setMult(multFor(g.streak));
@@ -555,7 +560,7 @@
     if (ok) {
       g.streak++; g.correct++; g.bestStreak = Math.max(g.bestStreak, g.streak);
       const gain = gainFor(g.streak) * g.xpMul, before = g.xp; g.xp += gain;
-      if (flame) { g.streak === 1 ? flame.kindle() : flame.bump(); flame.level(g.streak); }
+      if (flame) flame.setStreak(g.streak);
       btn.classList.add('right'); Fx.shine(btn); Fx.sparkles(btn, { n: 8, colors: ['#58CC02', '#FFFFFF', '#FFC800'] });
       btns.forEach((b) => b !== btn && b.classList.add('dim'));
       Sfx.correct(); Sfx.streak(g.streak); Fx.buzz(20);
@@ -590,7 +595,7 @@
     {
       const lost = g.streak;
       g.streak = 0; g.lives--;
-      if (flame) { flame.douse(); flame.level(0); }
+      if (flame) flame.setStreak(0);
       if (btn) btn.classList.add('wrong');
       const good = btns[q.correct];
       later(() => { good.classList.add('right', 'reveal'); }, btn ? 380 : 150);

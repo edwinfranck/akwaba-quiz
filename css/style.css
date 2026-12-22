@@ -228,8 +228,12 @@ svg{display:block}
 .odo{height:30px;overflow:hidden;font-family:var(--title);font-size:26px;line-height:30px;color:var(--mut);transition:color .3s}
 .odo .col{display:flex;flex-direction:column;transition:transform .5s cubic-bezier(.3,1.5,.5,1)}
 .odo b{display:block;height:30px;font-weight:400;text-align:center}
-.streak.lit .odo{color:var(--o)}
-.streak.power .odo{color:var(--red)}
+/* le compteur prend la couleur du palier de flamme (orange, rose, violet, bleu) */
+.streak .odo{transition:color .55s}
+.streak.warm .odo{color:color-mix(in srgb,var(--o) 55%,var(--mut))}
+.streak.lit .odo{color:var(--flame-c,var(--o))}
+.streak.tierup .odo{animation:odoTier .55s var(--pop)}
+@keyframes odoTier{40%{transform:scale(1.22)}}
 .home-streak{gap:4px;padding:0 14px 0 8px}
 .home-streak b{font-family:var(--title);font-weight:400;font-size:20px;color:var(--mut)}
 .home-streak.lit b{color:var(--o)}

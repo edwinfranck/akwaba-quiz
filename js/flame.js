@@ -8,6 +8,30 @@ const Flame = (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const NS = 'http://www.w3.org/2000/svg';
   let uid = 0;
+
+  /* Paliers de série : la flamme s'allume à 3 bonnes réponses d'affilée, puis change
+     de couleur à 5, 7 et 10, du plus froid au plus chaud (orange → rose → violet → bleu blanc).
+     `at` = série à atteindre, `outer`/`inner` = dégradés, `halo` = aura, `splash` = éclaboussures,
+     `ink` = couleur du compteur à côté de la flamme. */
+  const TIERS = [
+    { at: 3,  name: 'Braise',    outer: ['#FFC233', '#FF8A00', '#FF3D2E'], inner: ['#FFF7CC', '#FFC800'], halo: '#FF8A1E', splash: '#FF4B91', ink: '#FF8A00' },
+    { at: 5,  name: 'Brasier',   outer: ['#FFE07A', '#FF2E88', '#C2005E'], inner: ['#FFF0F8', '#FF9AD5'], halo: '#FF2E88', splash: '#FFC800', ink: '#FF2E88' },
+    { at: 7,  name: 'Fournaise', outer: ['#E9C9FF', '#A560F0', '#5B21B6'], inner: ['#FAF0FF', '#D7B0FF'], halo: '#A560F0', splash: '#1CD8E8', ink: '#A560F0' },
+    { at: 10, name: 'Plasma',    outer: ['#EAFEFF', '#1CD8E8', '#0B74C4'], inner: ['#FFFFFF', '#C9F7FF'], halo: '#1CD8E8', splash: '#FFFFFF', ink: '#1CD8E8' },
+  ];
+  const FIRST_TIER = TIERS[0].at;
+  const tierFor = (n) => { let k = -1; for (let i = 0; i < TIERS.length; i++) if (n >= TIERS[i].at) k = i; return k; };
+
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const css = (c) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  // une palette = toutes les couleurs d'un palier, en RVB, prêtes à être interpolées
+  const palOf = (i) => { const T = TIERS[Math.max(0, i)]; return { outer: T.outer.map(rgb), inner: T.inner.map(rgb), halo: rgb(T.halo), splash: rgb(T.splash), ink: T.ink }; };
+  const mixPal = (a, b, t) => ({
+    outer: a.outer.map((c, k) => mixc(c, b.outer[k], t)),
+    inner: a.inner.map((c, k) => mixc(c, b.inner[k], t)),
+    halo: mixc(a.halo, b.halo, t), splash: mixc(a.splash, b.splash, t), ink: t < 0.5 ? a.ink : b.ink,
+  });
   class Spring {
     constructor(x, k = 170, d = 14) { this.x = this.t = x; this.v = 0; this.k = k; this.d = d; }
     set(x) { this.x = this.t = x; this.v = 0; return this; }
@@ -58,12 +82,12 @@ const Flame = (() => {
             <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -11"/>
           </filter>
           <linearGradient id="${id}o" gradientUnits="userSpaceOnUse" x1="0" y1="-80" x2="0" y2="4">
-            <stop offset="0" stop-color="#FFC233"/><stop offset=".45" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF3D2E"/>
+            <stop class="so" offset="0"/><stop class="so" offset=".45"/><stop class="so" offset="1"/>
           </linearGradient>
           <linearGradient id="${id}i" gradientUnits="userSpaceOnUse" x1="0" y1="-46" x2="0" y2="0">
-            <stop offset="0" stop-color="#FFF7CC"/><stop offset="1" stop-color="#FFC800"/>
+            <stop class="si" offset="0"/><stop class="si" offset="1"/>
           </linearGradient>
-          <radialGradient id="${id}h"><stop offset="0" stop-color="#FF8A1E" stop-opacity=".55"/><stop offset="1" stop-color="#FF8A1E" stop-opacity="0"/></radialGradient>
+          <radialGradient id="${id}h"><stop class="sh" offset="0" stop-opacity=".55"/><stop class="sh" offset="1" stop-opacity="0"/></radialGradient>
         </defs>
         <ellipse class="halo" cx="0" cy="-30" rx="50" ry="56" fill="url(#${id}h)"/>
         <g class="pink" filter="url(#${id}g)" fill="#FF4B91"></g>
@@ -85,6 +109,15 @@ const Flame = (() => {
       this.time = Math.random() * 10; this.t = 0; this.ev = [];
       this.splash = [];      // éclaboussures liquides de l'allumage
       this.dots = [];        // étincelles et fumée (hors filtre)
+      this.rings = [];       // onde de choc au passage d'un palier
+      // palette : on garde la couleur de départ et celle visée, et on glisse de l'une à l'autre
+      this.stopsO = [...svg.querySelectorAll('.so')];
+      this.stopsI = [...svg.querySelectorAll('.si')];
+      this.stopsH = [...svg.querySelectorAll('.sh')];
+      this.tier = -1;
+      this.palFrom = palOf(0); this.palTo = palOf(0); this.pal = palOf(0);
+      this.palT = 1; this.palDur = 0.75;
+      this.paintPalette();
       // gouttes qui montent en permanence dans la flamme
       this.drops = [
         ...[0, 0.33, 0.66].map((ph) => ({ g: 'outer', ph, el: this.mk(this.gOuter) })),
@@ -100,6 +133,50 @@ const Flame = (() => {
       this.size.to(1 + m * 0.03);
       this.energyT = n > 0 ? 0.75 + m * 0.05 : 0.2;
       kick(this);
+    }
+
+    /* Point d'entrée unique de la partie : on lui donne la série, elle fait le reste.
+       0 → la flamme s'éteint. 1 et 2 → rien, la braise reste froide.
+       3 → elle s'allume. 5, 7, 10 → elle change de couleur avec une onde de choc. */
+    setStreak(n) {
+      const t = tierFor(n);
+      if (n <= 0) { this.tier = -1; this.setTier(0, false); this.douse(); this.level(0); return; }
+      if (t < 0) { this.level(0); return; }      // série en cours mais pas encore 3
+      const wasLit = this.isLit, up = t > this.tier;
+      this.tier = t;
+      this.setTier(t, wasLit && up);
+      if (!wasLit) this.kindle(); else if (up) this.tierUp(); else this.bump();
+      this.level(n);
+    }
+    get tierName() { return this.tier >= 0 ? TIERS[this.tier].name : ''; }
+    get ink() { return this.pal.ink; }
+
+    setTier(i, animate) {
+      const to = palOf(i);
+      this.palFrom = this.pal; this.palTo = to;
+      this.palT = animate ? 0 : 1;
+      if (!animate) { this.pal = to; this.paintPalette(); }
+      kick(this);
+    }
+    // franchissement de palier : sursaut, onde de choc, éclaboussures et étincelles neuves
+    tierUp() {
+      if (reduce) return;
+      this.glow = 1.5; this.sy.v += 9; this.sx.v -= 3; this.size.v += 4;
+      this.rings.push({ r: 10, life: 1, dur: 0.55 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3, v = 130 + Math.random() * 80;
+        this.splash.push({ el: this.mk(i % 2 ? this.gPink : this.gOuter), x: 0, y: -34, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 - 30, r: 5 + Math.random() * 4, age: 0, pink: i % 2 });
+      }
+      this.spark(14, 1.15);
+      kick(this);
+    }
+    // repeint les dégradés avec la palette courante
+    paintPalette() {
+      const p = this.pal;
+      this.stopsO.forEach((s, k) => s.setAttribute('stop-color', css(p.outer[k])));
+      this.stopsI.forEach((s, k) => s.setAttribute('stop-color', css(p.inner[k])));
+      this.stopsH.forEach((s) => s.setAttribute('stop-color', css(p.halo)));
+      this.gPink.setAttribute('fill', css(p.splash));
     }
     // le rallumage : élan, éclaboussures liquides roses et orange qui se recollent en flamme
     kindle() {
@@ -139,7 +216,7 @@ const Flame = (() => {
       kick(this);
     }
     spark(n, force) {
-      const cols = ['#FFC800', '#FF9600', '#FF4B91', '#FFE27A'];
+      const p = this.pal, cols = [css(p.inner[1]), css(p.outer[1]), css(p.splash), css(p.inner[0])];
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, v = (120 + Math.random() * 160) * force;
         this.dots.push({ x: 0, y: -30, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 260, r: 1.6 + Math.random() * 1.8, life: 1, dur: 0.5 + Math.random() * 0.4, color: cols[i % 4] });
@@ -153,6 +230,15 @@ const Flame = (() => {
       this.sx.step(dt); this.sy.step(dt); this.size.step(dt);
       this.energy = lerp(this.energy, this.energyT, 1 - Math.pow(0.05, dt));
       this.glow = Math.max(0, this.glow - dt * 1.2);
+      // glissement d'une palette à l'autre
+      if (this.palT < 1) {
+        this.palT = clamp(this.palT + dt / this.palDur, 0, 1);
+        const u = 1 - Math.pow(1 - this.palT, 3);
+        this.pal = this.palT >= 1 ? this.palTo : mixPal(this.palFrom, this.palTo, u);
+        this.paintPalette();
+      }
+      for (const r of this.rings) { r.life -= dt / r.dur; r.r += 150 * dt; }
+      this.rings = this.rings.filter((r) => r.life > 0);
       // éclaboussures : partent, freinent, puis sont rappelées vers le cœur de la flamme et s'y fondent
       for (const s of this.splash) {
         s.age += dt;
@@ -201,6 +287,9 @@ const Flame = (() => {
       this.halo.setAttribute('transform', `scale(${(0.85 + 0.15 * s + this.glow * 0.25).toFixed(2)})`);
       // étincelles et fumée
       let html = '';
+      for (const r of this.rings) {
+        html += `<circle cx="0" cy="-34" r="${f1(r.r)}" fill="none" stroke="${css(this.pal.halo)}" stroke-width="${f1(4 * r.life)}" opacity="${(r.life * 0.7).toFixed(2)}"/>`;
+      }
       for (const p of this.dots) {
         const a = clamp(p.life * 1.6, 0, 1);
         html += p.smoke
@@ -210,5 +299,5 @@ const Flame = (() => {
       this.gDots.innerHTML = html;
     }
   }
-  return { create: (slot, o) => new F(slot, o) };
+  return { create: (slot, o) => new F(slot, o), TIERS, FIRST_TIER, tierFor };
 })();
